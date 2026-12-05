@@ -1,10 +1,26 @@
-import { useLocation } from "react-router-dom";
+
+import { BrowserRouter, Navigate, useLocation } from "react-router-dom";
 import "./App.css";
+
 import LandingPage from "./LandingPage.jsx";
 import Welcome from "./Components/welcome.jsx";
 import ForgotPassword from "./Components/ForgotPassword.jsx";
 import Interviewpage from "./Components/Interviewpage.jsx";
+import ErrorPage from "./Components/ErrorPage.jsx";
+import LoadingPage from "./Components/LoadingPage.jsx";
+import ProbationPerformance from "./Components/ProbationPerformance.jsx";
+import FinalSelection from "./Components/FinalSelection.jsx";
+
 import MentorDashboard from "./mentor/MentorDashboard";
+import AssignedStudents from "./mentor/AssignedStudents";
+import StudentDetails from "./mentor/StudentDetails";
+import ProjectReview from "./mentor/ProjectReview";
+import ProjectDetails from "./mentor/ProjectDetails";
+import CreateProject from "./mentor/CreateProject";
+import MentorAttendance from "./mentor/MentorAttendance";
+import ExaminationManagement from "./mentor/ExaminationManagement";
+import AIRecommendation from "./mentor/AIRecommendations";
+
 import StudentDashboard from "./pages/student/StudentDashboard.jsx";
 import SocietyApplication from "./pages/student/SocietyApplication.jsx";
 import ApplicationTracking from "./pages/student/ApplicationTracking.jsx";
@@ -12,218 +28,181 @@ import InterviewDetails from "./pages/student/InterviewDetails.jsx";
 import MyTasks from "./pages/student/MyTasks.jsx";
 import StudentProfile from "./pages/student/StudentProfile.jsx";
 import StudentSettings from "./pages/student/StudentSettings.jsx";
-import AssignedStudents from "./mentor/AssignedStudents";
-import StudentDetails from "./mentor/StudentDetails";
-import ProjectReview from "./mentor/ProjectReview";
-import ProjectDetails from "./mentor/ProjectDetails";
-import CreateProject from "./mentor/CreateProject";
-import ErrorPage from "./Components/ErrorPage.jsx";
-import MentorAttendance from "./mentor/MentorAttendance";
 import StudentAttendance from "./pages/student/StudentAttendance.jsx";
-import LoadingPage from "./Components/LoadingPage.jsx";
 import StudentProjects from "./pages/student/StudentProjects";
-import ExaminationManagement from "./mentor/ExaminationManagement";
-import AIRecommendation from "./mentor/AIRecommendations";
-import ProbationPerformance from "./Components/ProbationPerformance.jsx";
-import FinalSelection from "./Components/FinalSelection.jsx";
 import AIRecommendationStudent from "./pages/student/AIRecommendationsStudent.jsx";
-function App() {
-  const location = useLocation();
 
-  const getRoute = () => {
-    const rawPath = location.pathname.replace(/\/+$/, "") || "/";
-    const rawHash = (location.hash || "").replace(/^#\/?/, "").replace(/\/+$/, "");
-    const path = rawPath.toLowerCase();
-    const hash = rawHash.toLowerCase();
-    if (path === "/login" || hash === "login") return "login";
-    if (path === "/forgot" || hash === "forgot") return "forgot";
+function getRoute(pathname, locationHash) {
+  const path = pathname.replace(/\/+$/, "").toLowerCase() || "/";
+  const hash = (locationHash || "")
+    .replace(/^#\/?/, "")
+    .replace(/\/+$/, "")
+    .toLowerCase();
 
-    // Student Details route: /mentor/students/:id or #mentor/students/:id
-    if (
-      /^\/mentor\/students\/\d+/i.test(path) ||
-      /^mentor\/students\/\d+/i.test(hash) ||
-      (path.startsWith("/mentor/students/") && path.length > "/mentor/students/".length) ||
-      (hash.startsWith("mentor/students/") && hash.length > "mentor/students/".length)
-    ) {
-      return "studentdetails";
-    }
-    // Assigned Students list route: /mentor/students or #mentor/students
-    if (
-      path === "/mentor/students" ||
-      hash === "mentor/students"
-    ) {
-      return "assignedstudents";
-    }
-    if (path === "/mentor" || hash === "mentor") return "mentor";
-    if (
-      path === "/student" ||
-      path === "/student/dashboard" ||
-      hash === "student" ||
-      hash === "student/dashboard"
-    ) {
-      return "student";
-    }
+  if (path === "/login" || hash === "login") return "login";
+  if (path === "/forgot" || hash === "forgot") return "forgot";
 
-    if (path === "/student/apply" || path === "/student/application") {
-      return "studentApplication";
-    }
-    if (
-      path === "/student/application-tracking" ||
-      hash === "student/application-tracking"
-    ) {
-      return "applicationTracking";
-    }
-    if (path === "/student/interview" || hash === "student/interview") {
-      return "studentInterview";
-    }
-    if (path === "/student/tasks" || hash === "student/tasks") {
-      return "studentTasks";
-    }
-    if (path === "/student/profile" || hash === "student/profile") {
-      return "studentProfile";
-    }
-    if (path === "/student/settings" || hash === "student/settings") {
-      return "studentSettings";
-    }
+  if (
+    path === "/register" ||
+    path === "/signup" ||
+    hash === "register" ||
+    hash === "signup"
+  ) return "register";
 
-    if (
-      path === "/createproject" ||
-      path === "/create-project" ||
-      path === "/mentor/projects/create" ||
-      hash === "createproject" ||
-      hash === "create-project" ||
-      hash === "mentor/projects/create"
-    ) {
-      return "createproject";
-    }
-    if (path === "/mentor/projects") {
-      return "projectReview";
-    }
-    if (path.startsWith("/mentor/project-review/")) {
-      return "projectDetails";
-    }
-    if (path === "/mentor/attendance") {
-      return "mentorAttendance";
-    }
-    if (
-      path === "/mentor/interviews" ||
-      path === "/interviewpage" ||
-      hash === "mentor/interviews" ||
-      hash === "interviewpage"
-    ) {
-      return "interviewpage";
-    }
-    if (
-      path === "/mentor/probation-performance" ||
-      path === "/probation-performance" ||
-      path === "/probationperformance" ||
-      hash === "mentor/probation-performance" ||
-      hash === "probation-performance" ||
-      hash === "probationperformance"
-    ) {
-      return "probationPerformance";
-    }
-    if (
-      path === "/mentor/final-selection" ||
-      path === "/final-selection" ||
-      path === "/finalselection" ||
-      hash === "mentor/final-selection" ||
-      hash === "final-selection" ||
-      hash === "finalselection"
-    ) {
-      return "finalSelection";
-    }
-    if (path === "/student/attendance") {
-      return "studentAttendance";
-    }
-    if (
-      path === "/loading" ||
-      path === "/loading-page" ||
-      hash === "loading" ||
-      hash === "loading-page"
-    ) {
-      return "loading";
-    }
-    if (path === "/student/projects" || hash === "student/projects") {
-      return "studentProjects";
-    }
-    if(path === "/mentor/examination-management" || hash === "mentor/examination-management") {
-      return "examinationManagement";
-    }
-    if (path === "/mentor/ai-recommendations" || hash === "mentor/ai-recommendations") {
-      return "aiRecommendations";
-    }
-    if (path === "/student/ai-recommendations" || hash === "student/ai-recommendations") {
-      return "aiRecommendationsStudent";
-    }
-    if (
-      path === "/register" ||
-      hash === "register" ||
-      hash === "signup"
-    ) {
-      return "register";
-    }
+  if (
+    /^\/mentor\/students\/[^/]+$/.test(path) ||
+    /^mentor\/students\/[^/]+$/.test(hash)
+  ) return "studentdetails";
 
-    if (
-      path === "/error" ||
-      path === "/500" ||
-      hash === "error" ||
-      hash === "500"
-    ) {
-      return "serverError";
-    }
+  if (path === "/mentor/students" || hash === "mentor/students")
+    return "assignedstudents";
 
-    if (path === "/" && !rawHash) return "landing";
-    if (rawHash === "" && path !== "/") return "error";
+  if (path === "/mentor" || hash === "mentor") return "mentor";
 
-    if (rawHash) return "error";
-    return "landing";
-  };
+  if (
+    path === "/student" ||
+    path === "/student/dashboard" ||
+    hash === "student" ||
+    hash === "student/dashboard"
+  ) return "student";
 
-  const route = getRoute();
+  if (path === "/student/apply" || path === "/student/application" ||
+      hash === "student/application") return "studentApplication";
 
-  if (route === "login") return <Welcome />;
+  if (path === "/student/application-tracking" ||
+      hash === "student/application-tracking") return "applicationTracking";
 
-  if (route === "register") {
-    return <Welcome initialMode="signup" />;
-  }
+  if (path === "/student/interview" || hash === "student/interview")
+    return "studentInterview";
 
-  if (route === "forgot") return <ForgotPassword />;
-  if (route === "interviewpage") return <Interviewpage />;
-  if (route === "assigned-students") return <AssignedStudents />;
-  if (route === "mentor") return <MentorDashboard />;
-  if (route === "assignedstudents") return <AssignedStudents />;
-  if (route === "studentdetails") return <StudentDetails />;
-  if (route === "student") return <StudentDashboard />;
-  if (route === "studentApplication") return <SocietyApplication />;
-  if (route === "applicationTracking") return <ApplicationTracking />;
-  if (route === "studentInterview") return <InterviewDetails />;
-  if (route === "studentTasks") return <MyTasks />;
-  if (route === "studentProfile") return <StudentProfile />;
-  if (route === "studentSettings") return <StudentSettings />;
-  if (route === "projectReview") return <ProjectReview />;
-  if (route === "projectDetails") return <ProjectDetails />;
-  if (route === "createproject") return <CreateProject />;
-  if (route === "aiRecommendationsStudent") return <AIRecommendationStudent />;
-  if (route === "serverError") {
-    return (
-      <ErrorPage
-        code="500"
-        title="Something went wrong"
-        message="An unexpected error occurred. Please retry or go back."
-      />
-    );
-  }
-  if (route === "error") return <ErrorPage />;
-  if (route === "mentorAttendance") return <MentorAttendance />;
-  if (route === "studentAttendance") return <StudentAttendance />;
-  if (route === "probationPerformance") return <ProbationPerformance />;
-  if (route === "finalSelection") return <FinalSelection />;
-  if (route === "loading") return <LoadingPage />;
-  if (route === "studentProjects") return <StudentProjects />;
-  if (route === "examinationManagement") return <ExaminationManagement />;
-  if (route === "aiRecommendations") return <AIRecommendation />;
-  return <LandingPage />;
+  if (path === "/student/tasks" || hash === "student/tasks")
+    return "studentTasks";
+
+  if (path === "/student/profile" || hash === "student/profile")
+    return "studentProfile";
+
+  if (path === "/student/settings" || hash === "student/settings")
+    return "studentSettings";
+
+  if (path === "/student/attendance" || hash === "student/attendance")
+    return "studentAttendance";
+
+  if (path === "/student/projects" || hash === "student/projects")
+    return "studentProjects";
+
+  if (path === "/student/ai-recommendations" ||
+      hash === "student/ai-recommendations")
+    return "aiRecommendationsStudent";
+
+  if (
+    ["/createproject", "/create-project", "/mentor/projects/create"].includes(path) ||
+    ["createproject", "create-project", "mentor/projects/create"].includes(hash)
+  ) return "createproject";
+
+  if (path === "/mentor/projects" || hash === "mentor/projects")
+    return "projectReview";
+
+  if (path.startsWith("/mentor/project-review/"))
+    return "projectDetails";
+
+  if (path === "/mentor/attendance" || hash === "mentor/attendance")
+    return "mentorAttendance";
+
+  if (
+    ["/mentor/interviews", "/interviewpage"].includes(path) ||
+    ["mentor/interviews", "interviewpage"].includes(hash)
+  ) return "interviewpage";
+
+  if (
+    ["/mentor/probation-performance", "/probation-performance",
+      "/probationperformance"].includes(path) ||
+    ["mentor/probation-performance", "probation-performance",
+      "probationperformance"].includes(hash)
+  ) return "probationPerformance";
+
+  if (
+    ["/mentor/final-selection", "/final-selection",
+      "/finalselection"].includes(path) ||
+    ["mentor/final-selection", "final-selection",
+      "finalselection"].includes(hash)
+  ) return "finalSelection";
+
+  if (path === "/loading" || path === "/loading-page" ||
+      hash === "loading" || hash === "loading-page")
+    return "loading";
+
+  if (path === "/mentor/examination-management" ||
+      hash === "mentor/examination-management")
+    return "examinationManagement";
+
+  if (path === "/mentor/ai-recommendations" ||
+      hash === "mentor/ai-recommendations")
+    return "aiRecommendations";
+
+  if (path === "/error" || path === "/500" ||
+      hash === "error" || hash === "500")
+    return "serverError";
+
+  if (path === "/" && !hash) return "home";
+
+  return "error";
 }
 
-export default App;
+function AppContent() {
+  const location = useLocation();
+
+  if (location.pathname === "/" && !location.hash) {
+    return <Navigate to="/student/dashboard" replace />;
+  }
+
+  const route = getRoute(location.pathname, location.hash);
+
+  switch (route) {
+    case "login": return <Welcome />;
+    case "register": return <Welcome initialMode="signup" />;
+    case "forgot": return <ForgotPassword />;
+    case "interviewpage": return <Interviewpage />;
+    case "assignedstudents": return <AssignedStudents />;
+    case "studentdetails": return <StudentDetails />;
+    case "mentor": return <MentorDashboard />;
+    case "student": return <StudentDashboard />;
+    case "studentApplication": return <SocietyApplication />;
+    case "applicationTracking": return <ApplicationTracking />;
+    case "studentInterview": return <InterviewDetails />;
+    case "studentTasks": return <MyTasks />;
+    case "studentProfile": return <StudentProfile />;
+    case "studentSettings": return <StudentSettings />;
+    case "studentAttendance": return <StudentAttendance />;
+    case "studentProjects": return <StudentProjects />;
+    case "aiRecommendationsStudent": return <AIRecommendationStudent />;
+    case "projectReview": return <ProjectReview />;
+    case "projectDetails": return <ProjectDetails />;
+    case "createproject": return <CreateProject />;
+    case "mentorAttendance": return <MentorAttendance />;
+    case "probationPerformance": return <ProbationPerformance />;
+    case "finalSelection": return <FinalSelection />;
+    case "loading": return <LoadingPage />;
+    case "examinationManagement": return <ExaminationManagement />;
+    case "aiRecommendations": return <AIRecommendation />;
+
+    case "serverError":
+      return (
+        <ErrorPage
+          code="500"
+          title="Something went wrong"
+          message="An unexpected error occurred. Please retry or go back."
+        />
+      );
+
+    case "home": return <LandingPage />;
+    default: return <ErrorPage />;
+  }
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <AppContent />
+    </BrowserRouter>
+  );
+}
