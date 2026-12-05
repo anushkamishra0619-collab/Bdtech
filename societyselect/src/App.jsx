@@ -1,5 +1,5 @@
 
-import { BrowserRouter, Navigate, useLocation } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import "./App.css";
 
 import LandingPage from "./LandingPage.jsx";
@@ -143,18 +143,13 @@ function getRoute(pathname, locationHash) {
       hash === "error" || hash === "500")
     return "serverError";
 
-  if (path === "/" && !hash) return "home";
+  if (path === "/") return "home";
 
   return "error";
 }
 
 function AppContent() {
   const location = useLocation();
-
-  if (location.pathname === "/" && !location.hash) {
-    return <Navigate to="/student/dashboard" replace />;
-  }
-
   const route = getRoute(location.pathname, location.hash);
 
   switch (route) {
@@ -200,9 +195,5 @@ function AppContent() {
 }
 
 export default function App() {
-  return (
-    <BrowserRouter>
-      <AppContent />
-    </BrowserRouter>
-  );
+  return <AppContent />;
 }

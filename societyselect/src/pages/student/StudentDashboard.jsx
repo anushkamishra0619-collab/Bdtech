@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   BlurText,
   CountUp,
@@ -12,6 +13,7 @@ import { apiRequest } from "../../utils/api.js";
 import "./StudentDashboard.css";
 
 const StudentDashboard = () => {
+  const navigate = useNavigate();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [activeNav, setActiveNav] = useState("Dashboard");
   const [indicatorStyle, setIndicatorStyle] = useState({ left: 0, width: 0 });
@@ -45,13 +47,18 @@ const StudentDashboard = () => {
         }
       })
       .catch((error) => {
-        if (active) setOverviewError(error.message);
+        if (!active) return;
+        if (error.status === 401) {
+          navigate("/login", { replace: true });
+          return;
+        }
+        setOverviewError(error.message);
       });
 
     return () => {
       active = false;
     };
-  }, []);
+  }, [navigate]);
 
   useEffect(() => {
     const activeLink = navbarLinksRef.current?.querySelector(`[data-nav="${activeNav}"]`);
