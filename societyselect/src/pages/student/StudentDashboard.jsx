@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { GitBranch } from "lucide-react";
 import {
   BlurText,
   CountUp,
@@ -25,7 +26,7 @@ const StudentDashboard = () => {
   const moveNavIndicator = useCallback((link) => {
     const nav = navbarLinksRef.current;
     if (!nav || !link) return;
-    const mobile = window.matchMedia("(max-width: 700px)").matches;
+    const mobile = window.matchMedia("(max-width: 900px)").matches;
     setIndicatorStyle({
       left: link.offsetLeft,
       top: link.offsetTop + link.offsetHeight - (mobile ? 9 : 22),
@@ -178,8 +179,8 @@ const StudentDashboard = () => {
   return (
     <main className="student-dashboard">
       <header className="dashboard-navbar">
-        <a className="navbar-brand" href="/student/dashboard" aria-label="SocietySelect AI home">
-          <span className="brand-name">SocietySelect</span>
+        <a className="navbar-brand" href="/student/dashboard" aria-label="Socia AI home">
+          <span className="brand-name">Socia</span>
           <span className="brand-ai">AI</span>
         </a>
 
@@ -203,13 +204,23 @@ const StudentDashboard = () => {
             Dashboard
           </a>
           <a
-            href="/student/application-tracking"
-            className={`nav-link${activeNav === "Applications" ? " active" : ""}`}
-            data-nav="Applications"
+            href="/student/application"
+            className={`nav-link${activeNav === "Society Applications" ? " active" : ""}`}
+            data-nav="Society Applications"
             onMouseEnter={(event) => moveNavIndicator(event.currentTarget)}
-            onClick={() => handleNavClick("Applications")}
+            onClick={() => handleNavClick("Society Applications")}
           >
-            Applications
+            Society Applications
+          </a>
+          <a
+            href="/student/github-analytics"
+            className={`nav-link nav-link-github${activeNav === "GitHub Analytics" ? " active" : ""}`}
+            data-nav="GitHub Analytics"
+            onMouseEnter={(event) => moveNavIndicator(event.currentTarget)}
+            onClick={() => handleNavClick("GitHub Analytics")}
+          >
+            <GitBranch size={14} aria-hidden="true" />
+            <span>GitHub Analytics</span>
           </a>
           <a
             href="/student/tasks"
@@ -529,7 +540,7 @@ const StudentDashboard = () => {
       </div>
 
       <footer className="dashboard-footer">
-        <span>SocietySelect AI</span>
+        <span>Socia AI</span>
         <span aria-hidden="true">•</span>
         <span>Empowering the next generation</span>
       </footer>

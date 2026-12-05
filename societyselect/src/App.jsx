@@ -20,6 +20,7 @@ import CreateProject from "./mentor/CreateProject";
 import MentorAttendance from "./mentor/MentorAttendance";
 import ExaminationManagement from "./mentor/ExaminationManagement";
 import AIRecommendation from "./mentor/AIRecommendations";
+import MentorSocietyManagement from "./mentor/MentorSocietyManagement.jsx";
 
 import StudentDashboard from "./pages/student/StudentDashboard.jsx";
 import SocietyApplication from "./pages/student/SocietyApplication.jsx";
@@ -31,6 +32,14 @@ import StudentSettings from "./pages/student/StudentSettings.jsx";
 import StudentAttendance from "./pages/student/StudentAttendance.jsx";
 import StudentProjects from "./pages/student/StudentProjects";
 import AIRecommendationStudent from "./pages/student/AIRecommendationsStudent.jsx";
+import ExaminationResults from "./pages/student/ExaminationResults.jsx";
+import GitHubAnalytics from "./pages/student/GitHubAnalytics.jsx";
+import LeaveRequest from "./pages/student/LeaveRequest.jsx";
+import MyPerformance from "./pages/student/MyPerformance.jsx";
+import Notifications from "./pages/student/Notifications.jsx";
+import OnlineExamination from "./pages/student/OnlineExamination.jsx";
+import ProbationDashboard from "./pages/student/ProbationDashboard.jsx";
+import StudentLayout from "./layouts/StudentLayout.jsx";
 
 function getRoute(pathname, locationHash) {
   const path = pathname.replace(/\/+$/, "").toLowerCase() || "/";
@@ -84,7 +93,10 @@ function getRoute(pathname, locationHash) {
   if (path === "/student/settings" || hash === "student/settings")
     return "studentSettings";
 
-  if (path === "/student/attendance" || hash === "student/attendance")
+  if (
+    ["/student/attendance", "/student/attendance-calendar"].includes(path) ||
+    ["student/attendance", "student/attendance-calendar"].includes(hash)
+  )
     return "studentAttendance";
 
   if (path === "/student/projects" || hash === "student/projects")
@@ -93,6 +105,30 @@ function getRoute(pathname, locationHash) {
   if (path === "/student/ai-recommendations" ||
       hash === "student/ai-recommendations")
     return "aiRecommendationsStudent";
+
+  if (path === "/student/online-examination" || path === "/student/examination")
+    return "onlineExamination";
+
+  if (path === "/student/examination-results")
+    return "examinationResults";
+
+  if (path === "/student/probation")
+    return "probationDashboard";
+
+  if (path === "/student/github-analytics")
+    return "githubAnalytics";
+
+  if (path === "/student/performance")
+    return "studentPerformance";
+
+  if (path === "/student/notifications")
+    return "studentNotifications";
+
+  if (path === "/student/leave-request")
+    return "leaveRequest";
+
+  if (path === "/student/project-submission")
+    return "studentProjects";
 
   if (
     ["/createproject", "/create-project", "/mentor/projects/create"].includes(path) ||
@@ -107,6 +143,9 @@ function getRoute(pathname, locationHash) {
 
   if (path === "/mentor/attendance" || hash === "mentor/attendance")
     return "mentorAttendance";
+
+  if (path === "/mentor/societies")
+    return "mentorSocieties";
 
   if (
     ["/mentor/interviews", "/interviewpage"].includes(path) ||
@@ -160,20 +199,28 @@ function AppContent() {
     case "assignedstudents": return <AssignedStudents />;
     case "studentdetails": return <StudentDetails />;
     case "mentor": return <MentorDashboard />;
-    case "student": return <StudentDashboard />;
-    case "studentApplication": return <SocietyApplication />;
-    case "applicationTracking": return <ApplicationTracking />;
-    case "studentInterview": return <InterviewDetails />;
-    case "studentTasks": return <MyTasks />;
-    case "studentProfile": return <StudentProfile />;
-    case "studentSettings": return <StudentSettings />;
-    case "studentAttendance": return <StudentAttendance />;
-    case "studentProjects": return <StudentProjects />;
-    case "aiRecommendationsStudent": return <AIRecommendationStudent />;
+    case "student": return <StudentLayout><StudentDashboard /></StudentLayout>;
+    case "studentApplication": return <StudentLayout><SocietyApplication /></StudentLayout>;
+    case "applicationTracking": return <StudentLayout><ApplicationTracking /></StudentLayout>;
+    case "studentInterview": return <StudentLayout><InterviewDetails /></StudentLayout>;
+    case "studentTasks": return <StudentLayout><MyTasks /></StudentLayout>;
+    case "studentProfile": return <StudentLayout><StudentProfile /></StudentLayout>;
+    case "studentSettings": return <StudentLayout><StudentSettings /></StudentLayout>;
+    case "studentAttendance": return <StudentLayout><StudentAttendance /></StudentLayout>;
+    case "studentProjects": return <StudentLayout><StudentProjects /></StudentLayout>;
+    case "aiRecommendationsStudent": return <StudentLayout><AIRecommendationStudent /></StudentLayout>;
+    case "onlineExamination": return <StudentLayout><OnlineExamination /></StudentLayout>;
+    case "examinationResults": return <StudentLayout><ExaminationResults /></StudentLayout>;
+    case "probationDashboard": return <StudentLayout><ProbationDashboard /></StudentLayout>;
+    case "githubAnalytics": return <StudentLayout><GitHubAnalytics /></StudentLayout>;
+    case "studentPerformance": return <StudentLayout><MyPerformance /></StudentLayout>;
+    case "studentNotifications": return <StudentLayout><Notifications /></StudentLayout>;
+    case "leaveRequest": return <StudentLayout><LeaveRequest /></StudentLayout>;
     case "projectReview": return <ProjectReview />;
     case "projectDetails": return <ProjectDetails />;
     case "createproject": return <CreateProject />;
     case "mentorAttendance": return <MentorAttendance />;
+    case "mentorSocieties": return <MentorSocietyManagement />;
     case "probationPerformance": return <ProbationPerformance />;
     case "finalSelection": return <FinalSelection />;
     case "loading": return <LoadingPage />;
