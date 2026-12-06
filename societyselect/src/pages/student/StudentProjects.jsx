@@ -1,30 +1,67 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {FolderKanban,Plus,GitBranch,ExternalLink,Clock,CheckCircle2,AlertCircle,X,Code2,} from "lucide-react";
+import LoadingPage from "../../Components/LoadingPage.jsx";
+import { apiRequest } from "../../utils/api.js";
 import "./StudentProjects.css";
+
+const statusForSubmission = (submission) => {
+  if (submission?.status === "GRADED") return "Approved";
+  if (submission?.status === "REVISION_REQUESTED") return "Revision Required";
+  if (submission) return "Pending";
+  return "Not Submitted";
+};
+
 function StudentProjects() {
   const [showForm, setShowForm] = useState(false);
   const [formData, setFormData] = useState({
-    title: "",
-    description: "",
-    techStack: "",
-    github: "",
+    taskId: "",
+    repoUrl: "",
     liveLink: "",
+    notes: "",
   });
+  const [tasks, setTasks] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
 
-  const [projects, setProjects] = useState([
-    {
-      id: 1,
-      title: "Smart Campus Navigator",
-      description:
-        "A web application to help students navigate campus and discover important locations.",
-      techStack: ["React", "JavaScript", "CSS"],
-      github: "https://github.com",
-      liveLink: "https://example.com",
-      date: "18 Nov 2026",
-      status: "Approved",
-      feedback: "Great UI and project structure. Keep improving accessibility.",
-    },
-  ]);
+  useEffect(() => {
+    let active = true;
+    apiRequest("/api/tasks/my-tasks")
+      .then((data) => {
+        if (active) setTasks(data.tasks || []);
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const projects = tasks.map((task) => ({
+    id: task._id,
+    title: task.title,
+    description: task.description,
+    techStack: [],
+    github: task.mySubmission?.repoUrl || "",
+    liveLink: task.mySubmission?.liveUrl || "",
+    date: task.mySubmission?.submittedAt
+      ? new Date(task.mySubmission.submittedAt).toLocaleDateString("en-IN", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+        })
+      : new Date(task.deadline).toLocaleDateString("en-IN", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+        }),
+    status: statusForSubmission(task.mySubmission),
+    feedback: task.mySubmission?.mentorFeedback || "",
+  }));
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -34,39 +71,33 @@ function StudentProjects() {
     }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-
-    const newProject = {
-      id: Date.now(),
-      title: formData.title,
-      description: formData.description,
-      techStack: formData.techStack
-        .split(",")
-        .map((tech) => tech.trim())
-        .filter(Boolean),
-      github: formData.github,
-      liveLink: formData.liveLink,
-      date: new Date().toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      }),
-      status: "Pending",
-      feedback: "",
-    };
-
-    setProjects((prev) => [newProject, ...prev]);
-
-    setFormData({
-      title: "",
-      description: "",
-      techStack: "",
-      github: "",
-      liveLink: "",
-    });
-
-    setShowForm(false);
+    setError("");
+    setSubmitting(true);
+    try {
+      const response = await apiRequest(`/api/tasks/${formData.taskId}/submit`, {
+        method: "POST",
+        body: {
+          repoUrl: formData.repoUrl,
+          liveUrl: formData.liveLink,
+          notes: formData.notes,
+        },
+      });
+      setTasks((current) =>
+        current.map((task) =>
+          task._id === formData.taskId
+            ? { ...task, mySubmission: response.submission }
+            : task
+        )
+      );
+      setFormData({ taskId: "", repoUrl: "", liveLink: "", notes: "" });
+      setShowForm(false);
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const getStatusClass = (status) => {
@@ -87,6 +118,8 @@ function StudentProjects() {
     (project) => project.status === "Revision Required"
   ).length;
 
+  if (loading) return <LoadingPage />;
+
   return (
     <div className="student-projects-page">
       <div className="sp-page-header">
@@ -102,6 +135,8 @@ function StudentProjects() {
           Submit Project
         </button>
       </div>
+
+      {error ? <p role="alert">{error}</p> : null}
 
       <div className="sp-stats-grid">
         <div className="sp-stat-card">
@@ -165,52 +200,36 @@ function StudentProjects() {
             </div>
             <form onSubmit={handleSubmit} className="sp-elegant-form">
               <div className="sp-elegant-group">
-                <input
-                  type="text"
-                  name="title"
-                  placeholder="Project Title *"
-                  value={formData.title}
+                <select
+                  name="taskId"
+                  value={formData.taskId}
                   onChange={handleChange}
                   required
-                />
-              </div>
-
-              <div className="sp-elegant-group">
-                <textarea
-                  name="description"
-                  placeholder="Description * (Describe your project, features, and what you built...)"
-                  value={formData.description}
-                  onChange={handleChange}
-                  rows="3"
-                  required
-                />
-              </div>
-
-              <div className="sp-elegant-group">
-                <input
-                  type="text"
-                  name="techStack"
-                  placeholder="Technologies Used * (e.g., React, Node.js, MongoDB)"
-                  value={formData.techStack}
-                  onChange={handleChange}
-                  required
-                />
+                >
+                  <option value="">Select an assigned task *</option>
+                  {tasks.map((task) => (
+                    <option key={task._id} value={task._id}>
+                      {task.title}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="sp-elegant-row">
                 <div className="sp-elegant-group">
                   <input
-                    type="text"
-                    name="github"
-                    placeholder="GitHub Repository"
-                    value={formData.github}
+                    type="url"
+                    name="repoUrl"
+                    placeholder="GitHub Repository *"
+                    value={formData.repoUrl}
                     onChange={handleChange}
+                    required
                   />
                 </div>
 
                 <div className="sp-elegant-group">
                   <input
-                    type="text"
+                    type="url"
                     name="liveLink"
                     placeholder="Live Project Link"
                     value={formData.liveLink}
@@ -219,8 +238,19 @@ function StudentProjects() {
                 </div>
               </div>
 
-              <button type="submit" className="sp-elegant-submit-btn">
-                CONTINUE
+              <div className="sp-elegant-group">
+                <textarea
+                  name="notes"
+                  placeholder="Submission notes"
+                  value={formData.notes}
+                  onChange={handleChange}
+                  rows="3"
+                  maxLength={500}
+                />
+              </div>
+
+              <button type="submit" className="sp-elegant-submit-btn" disabled={submitting || tasks.length === 0}>
+                {submitting ? "SUBMITTING..." : "CONTINUE"}
               </button>
             </form>
           </div>
