@@ -1,7 +1,6 @@
-import { useMemo, useState } from "react";
-import {
-  notifications,
-} from "../../data/NotificationData";
+import { useEffect, useMemo, useState } from "react";
+import LoadingPage from "../../Components/LoadingPage.jsx";
+import { apiRequest } from "../../utils/api.js";
 import "../../styles/Notification.css";
 
 const NotificationIcon = ({ type }) => {
@@ -63,14 +62,41 @@ const formatTimestamp = (timestamp) => {
 };
 
 const Notifications = () => {
-  const [notificationItems, setNotificationItems] = useState(() =>
-    notifications.map((notification) => ({ ...notification })),
-  );
+  const [notificationItems, setNotificationItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [activeCategory, setActiveCategory] = useState("All");
   const [statusFilter, setStatusFilter] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [sortOrder, setSortOrder] = useState("newest");
   const [actionMessage, setActionMessage] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    apiRequest("/api/notifications")
+      .then((data) => {
+        if (!active) return;
+        setNotificationItems((data.notifications || []).map((item) => ({
+          id: item.id,
+          type: item.type === "ATTENDANCE_STARTED" ? "calendar" : "clipboard",
+          title: item.title,
+          description: item.message,
+          category: item.type === "ATTENDANCE_STARTED" ? "Attendance" : "Task",
+          timestamp: item.createdAt,
+          isRead: item.isRead,
+          meta: item.meta,
+        })));
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const counts = useMemo(() => ({
     total: notificationItems.length,
@@ -104,29 +130,39 @@ const Notifications = () => {
     });
   }, [activeCategory, notificationItems, searchQuery, sortOrder, statusFilter]);
 
-  const markAllAsRead = () => {
-    setNotificationItems((items) =>
-      items.map((notification) => ({ ...notification, isRead: true })),
-    );
-    setActionMessage("All notifications marked as read.");
+  const markAllAsRead = async () => {
+    try {
+      await apiRequest("/api/notifications/read-all", { method: "PATCH" });
+      setNotificationItems((items) =>
+        items.map((notification) => ({ ...notification, isRead: true })),
+      );
+      setActionMessage("All notifications marked as read.");
+    } catch (requestError) {
+      setError(requestError.message);
+    }
   };
 
-  const toggleReadStatus = (notificationId) => {
-    setNotificationItems((items) =>
-      items.map((notification) =>
-        notification.id === notificationId
-          ? { ...notification, isRead: !notification.isRead }
-          : notification,
-      ),
-    );
+  const toggleReadStatus = async (notificationId) => {
+    try {
+      const data = await apiRequest(`/api/notifications/${notificationId}/read`, {
+        method: "PATCH",
+      });
+      setNotificationItems((items) =>
+        items.map((notification) =>
+          notification.id === notificationId
+            ? { ...notification, isRead: data.notification?.isRead ?? true }
+            : notification,
+        ),
+      );
+    } catch (requestError) {
+      setError(requestError.message);
+    }
   };
 
-  const handleNotificationAction = (notification) => {
-    setNotificationItems((items) =>
-      items.map((item) =>
-        item.id === notification.id ? { ...item, isRead: true } : item,
-      ),
-    );
+  const handleNotificationAction = async (notification) => {
+    if (!notification.isRead) {
+      await toggleReadStatus(notification.id);
+    }
     setActionMessage(
       notification.category === "Task"
         ? `Opening task: ${notification.title}`
@@ -140,6 +176,8 @@ const Notifications = () => {
     { label: "Tasks", value: counts.tasks, detail: "To complete" },
     { label: "Attendance", value: counts.attendance, detail: "Updates" },
   ];
+
+  if (loading) return <LoadingPage />;
 
   return (
     <main className="notifications-page">
@@ -168,6 +206,7 @@ const Notifications = () => {
       </header>
 
       <div className="notifications-content">
+        {error ? <p role="alert">{error}</p> : null}
         <nav className="notifications-breadcrumb" aria-label="Breadcrumb">
           <a href="/student/dashboard">Dashboard</a>
           <span aria-hidden="true">›</span>

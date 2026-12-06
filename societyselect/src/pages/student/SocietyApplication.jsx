@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { apiRequest } from "../../utils/api";
 import { societiesData } from "../../data/societiesData";
 import {
   academicInformationData,
@@ -606,13 +607,26 @@ const SocietyApplication = () => {
   const studentDetails = getStudentApplicationDetails();
 
   useEffect(() => {
-    try {
-      setApplications(getApplications());
-    } catch (error) {
-      setStorageError(
-        error instanceof Error ? error.message : "Saved applications could not be loaded.",
-      );
-    }
+    let active = true;
+    apiRequest("/api/application/my-status")
+      .then((data) => {
+        if (!active) return;
+        setApplications(data.hasApplied && data.application ? [{
+          applicationId: data.application._id,
+          societyId: data.application.domain,
+          societyName: data.application.societyName,
+          position: applicationForm.position,
+          status: data.stage,
+          submittedAt: data.application.createdAt,
+          student: data.application.student,
+        }] : []);
+      })
+      .catch((error) => {
+        if (active) setStorageError(error.message);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -751,7 +765,7 @@ const SocietyApplication = () => {
       );
     }
   };
-  const handleApplicationSubmit = (event) => {
+  const handleApplicationSubmit = async (event) => {
     event.preventDefault();
     setSubmitAttempted(true);
     if (!selectedSociety) return;
@@ -791,14 +805,31 @@ const SocietyApplication = () => {
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) return;
 
-    const application = createApplicationRecord({
-      society: latestSociety,
-      student: studentDetails,
-      formData: applicationForm,
-    });
     try {
-      const updatedApplications = saveApplication(application);
-      setApplications(updatedApplications);
+      const data = await apiRequest("/api/application", {
+        method: "POST",
+        body: {
+          societyName: latestSociety.name,
+          domain: latestSociety.category || latestSociety.name,
+          whyJoin: applicationForm.motivation,
+          experience: applicationForm.relevantSkills,
+          githubUrl: applicationForm.githubUrl,
+          portfolioUrl: applicationForm.portfolioUrl,
+        },
+      });
+      const application = {
+        applicationId: data.application._id,
+        societyId: latestSociety.id,
+        societyName: data.application.societyName,
+        position: applicationForm.position,
+        status: data.application.stage,
+        submittedAt: data.application.createdAt,
+        student: studentDetails,
+      };
+      setApplications((current) => [
+        ...current.filter((item) => item.societyId !== latestSociety.id),
+        application,
+      ]);
       setSubmissionResult(application);
       setSubmissionError("");
       setStorageError("");

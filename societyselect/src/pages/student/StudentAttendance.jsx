@@ -1,32 +1,37 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {CalendarDays,CheckCircle2,XCircle,Clock,TrendingUp,Filter,ClipboardCheck,} from "lucide-react";
+import LoadingPage from "../../Components/LoadingPage.jsx";
+import { apiRequest } from "../../utils/api.js";
 import "../StudentAttendance.css";
 
 function StudentAttendance() {
   const [selectedMonth, setSelectedMonth] = useState("All");
   const [selectedStatus, setSelectedStatus] = useState("All");
+  const [attendanceData, setAttendanceData] = useState(null);
+  const [error, setError] = useState("");
 
-  const attendanceRecords = [
-    { id: 1, society: "A Club", date: "2026-11-19", day: "Thursday", time: "09:00 AM", status: "Present" },
-    ];
+  useEffect(() => {
+    let active = true;
+    apiRequest("/api/attendance/me")
+      .then((data) => {
+        if (active) setAttendanceData(data);
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  const present = attendanceRecords.filter(
-    (item) => item.status === "Present"
-  ).length;
+  if (!attendanceData && !error) return <LoadingPage />;
 
-  const absent = attendanceRecords.filter(
-    (item) => item.status === "Absent"
-  ).length;
+  const attendanceRecords = attendanceData?.records || [];
 
-  const late = attendanceRecords.filter(
-    (item) => item.status === "Late"
-  ).length;
-
-  const total = attendanceRecords.length;
-
-  const percentage = Math.round(
-    ((present + late) / total) * 100
-  );
+  const present = attendanceData?.stats?.present ?? 0;
+  const absent = attendanceData?.stats?.absent ?? 0;
+  const total = attendanceData?.stats?.total ?? 0;
+  const percentage = attendanceData?.stats?.percentage ?? 0;
 
   const filteredRecords = attendanceRecords.filter((item) => {
     const matchesStatus =
@@ -57,6 +62,7 @@ function StudentAttendance() {
           November 2026
         </div>
       </div>
+      {error ? <p role="alert">{error}</p> : null}
       <div className="student-attendance-stats">
 
         <div className="student-attendance-card">

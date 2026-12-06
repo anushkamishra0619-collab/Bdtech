@@ -1,26 +1,13 @@
 import MentorSidebar from "../Components/MentorSidebar";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import LoadingPage from "../Components/LoadingPage.jsx";
+import { apiRequest } from "../utils/api.js";
 import {Plus,ExternalLink,CalendarDays,Clock,Users, ClipboardCheck,CheckCircle2,XCircle,AlertCircle,Link as LinkIcon,X,Eye} from "lucide-react";
 import "./ExaminationManagement.css";
 function ExaminationManagement() {
-    const [exams, setExams] = useState([
-        {
-            id: 1,
-            name: "Probation Examination - Round 1",
-            subject: "Data Structures",
-            date: "25 Nov 2026",
-            time: "10:00 AM",
-            duration: "60 minutes",
-            totalStudents: 45,
-            appeared: 0,
-            passed: 0,
-            failed: 0,
-            status: "Upcoming",
-            link: "",
-            passingMarks: 40,
-            totalMarks: 100
-        }
-    ]);
+    const [exams, setExams] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
 
     const [showForm, setShowForm] = useState(false);
     const [selectedExam, setSelectedExam] = useState(null);
@@ -51,6 +38,46 @@ function ExaminationManagement() {
         });
     };
 
+    useEffect(() => {
+        let active = true;
+        apiRequest("/api/exams")
+            .then((data) => {
+                if (!active) return;
+                setExams((data.data || []).map((exam) => ({
+                    id: exam._id,
+                    name: exam.name,
+                    subject: exam.subject,
+                    date: new Date(exam.startDate).toLocaleDateString("en-GB", {
+                        day: "2-digit",
+                        month: "short",
+                        year: "numeric",
+                    }),
+                    time: new Date(exam.startDate).toLocaleTimeString("en-IN", {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                    }),
+                    duration: `${exam.duration} minutes`,
+                    totalStudents: exam.assignedCount || 0,
+                    appeared: 0,
+                    passed: 0,
+                    failed: 0,
+                    status: exam.status,
+                    link: exam.unstopLink,
+                    passingMarks: exam.passingMarks,
+                    totalMarks: exam.totalMarks,
+                })));
+            })
+            .catch((requestError) => {
+                if (active) setError(requestError.message);
+            })
+            .finally(() => {
+                if (active) setLoading(false);
+            });
+        return () => {
+            active = false;
+        };
+    }, []);
+
     const handleChange = (e) => {
         setForm({
             ...form,
@@ -58,33 +85,54 @@ function ExaminationManagement() {
         });
     };
 
-    const addUnstopAssessment = (e) => {
+    const addUnstopAssessment = async (e) => {
         e.preventDefault();
-
-        const newExam = {
-            id: Date.now(),
-            name: form.name,
-            subject: form.subject,
-            date: new Date(form.date).toLocaleDateString("en-GB", {
-                day: "2-digit",
-                month: "short",
-                year: "numeric"
-            }),
-            time: form.time,
-            duration: `${form.duration} minutes`,
-            totalStudents: Number(form.totalStudents),
-            appeared: 0,
-            passed: 0,
-            failed: 0,
-            status: "Upcoming",
-            link: form.link,
-            passingMarks: Number(form.passingMarks),
-            totalMarks: Number(form.totalMarks)
-        };
-
-        setExams((previousExams) => [newExam, ...previousExams]);
-        setShowForm(false);
-        resetForm();
+        setError("");
+        try {
+            const startDate = new Date(`${form.date}T${form.time || "10:00"}:00`);
+            const endDate = new Date(startDate.getTime() + Number(form.duration) * 60000);
+            const data = await apiRequest("/api/exams", {
+                method: "POST",
+                body: {
+                    name: form.name,
+                    subject: form.subject,
+                    unstopLink: form.link,
+                    startDate: startDate.toISOString(),
+                    endDate: endDate.toISOString(),
+                    duration: Number(form.duration),
+                    totalMarks: Number(form.totalMarks),
+                    passingMarks: Number(form.passingMarks),
+                },
+            });
+            const exam = data.data;
+            setExams((previousExams) => [{
+                id: exam._id,
+                name: exam.name,
+                subject: exam.subject,
+                date: new Date(exam.startDate).toLocaleDateString("en-GB", {
+                    day: "2-digit",
+                    month: "short",
+                    year: "numeric",
+                }),
+                time: new Date(exam.startDate).toLocaleTimeString("en-IN", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                }),
+                duration: `${exam.duration} minutes`,
+                totalStudents: data.assignedCount || 0,
+                appeared: 0,
+                passed: 0,
+                failed: 0,
+                status: exam.status,
+                link: exam.unstopLink,
+                passingMarks: exam.passingMarks,
+                totalMarks: exam.totalMarks,
+            }, ...previousExams]);
+            setShowForm(false);
+            resetForm();
+        } catch (requestError) {
+            setError(requestError.message);
+        }
     };
 
     const totalStudents = exams.reduce(
@@ -117,6 +165,8 @@ function ExaminationManagement() {
             value: totalFailed
         }
     ];
+
+    if (loading) return <LoadingPage />;
 
     return (
         <div className="exam-management">

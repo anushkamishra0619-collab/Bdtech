@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { getApplications } from "../../data/applicationService";
-import { studentData } from "../../data/studentProfileData";
+import { apiRequest } from "../../utils/api.js";
 import "../../styles/SocietyApplication.css";
 
 const formatSubmissionDate = (date) => {
@@ -15,18 +14,30 @@ const ApplicationTracking = () => {
   const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
-    try {
-      setApplications(
-        getApplications().filter(
-          (application) =>
-            application.student.studentNumber === studentData.studentId,
-        ),
-      );
-    } catch (error) {
-      setLoadError(
-        error instanceof Error ? error.message : "Applications could not be loaded.",
-      );
-    }
+    let active = true;
+    apiRequest("/api/application/my-status")
+      .then((data) => {
+        if (!active) return;
+        if (!data.hasApplied || !data.application) {
+          setApplications([]);
+          return;
+        }
+        setApplications([{
+          applicationId: data.application._id,
+          societyName: data.application.societyName || data.application.domain,
+          position: data.application.position || data.application.domain,
+          status: data.stage,
+          submittedAt: data.application.submittedAt,
+          student: data.application.student,
+        }]);
+      })
+      .catch((error) => {
+        if (active) setLoadError(error.message);
+        if (active) setApplications([]);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   return (

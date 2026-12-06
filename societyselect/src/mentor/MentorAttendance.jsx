@@ -1,20 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {Search,CalendarDays,Clock,Play,Square,CheckCircle2,XCircle,ClipboardCheck,} from "lucide-react";
 import MentorSidebar from "../Components/MentorSidebar";
+import LoadingPage from "../Components/LoadingPage.jsx";
+import { apiRequest } from "../utils/api.js";
 import "./MentorAttendance.css";
 
-const initialStudents = [
-  {
-    id: 1,
-    name: "Gargi Yadav",
-    rollNo: "2510091",
-    year: "2nd Year",
-    status: "Present",
-  },
-];
-
 function MentorAttendance() {
-  const [students, setStudents] = useState(initialStudents);
+  const [students, setStudents] = useState([]);
   const [session, setSession] = useState({
     isOpen: false,
     date: "",
@@ -23,6 +15,33 @@ function MentorAttendance() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");
   const [history, setHistory] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const loadState = async () => {
+    try {
+      const data = await apiRequest("/api/attendance/mentor");
+      setStudents((data.students || []).map((student) => ({
+        ...student,
+        status: student.status === "PENDING"
+          ? "Pending"
+          : student.status === "PRESENT"
+            ? "Present"
+            : "Absent",
+      })));
+      setSession(data.session || { isOpen: false, date: "", startTime: "" });
+      setHistory(data.history || []);
+      setError("");
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadState();
+  }, []);
 
   const filteredStudents = students.filter((student) => {
     const matchesSearch =
@@ -35,90 +54,46 @@ function MentorAttendance() {
     return matchesSearch && matchesFilter;
   });
 
-  const startSession = () => {
+  const startSession = async () => {
     if (session.isOpen) return;
-
-    const now = new Date();
-
-    const date = now.toLocaleDateString("en-IN", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
-
-    const startTime = now.toLocaleTimeString("en-IN", {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-
-    setStudents((prev) =>
-      prev.map((student) => ({
-        ...student,
-        status: "Pending",
-      }))
-    );
-
-    setSession({
-      isOpen: true,
-      date,
-      startTime,
-    });
+    try {
+      await apiRequest("/api/attendance/sessions/start", {
+        method: "POST",
+        body: { society: "SocietySelect" },
+      });
+      await loadState();
+    } catch (requestError) {
+      setError(requestError.message);
+    }
   };
 
-  const markAttendance = (id, status) => {
+  const markAttendance = async (id, status) => {
     if (!session.isOpen) return;
-
-    setStudents((prev) =>
-      prev.map((student) =>
-        student.id === id ? { ...student, status } : student
-      )
-    );
+    try {
+      await apiRequest(
+        `/api/attendance/sessions/${encodeURIComponent(session.id)}/students/${encodeURIComponent(id)}`,
+        { method: "PATCH", body: { status: status.toUpperCase() } }
+      );
+      await loadState();
+    } catch (requestError) {
+      setError(requestError.message);
+    }
   };
 
-  const closeSession = () => {
+  const closeSession = async () => {
     if (!session.isOpen) return;
-
-    const now = new Date();
-
-    const finalPresent = students.filter(
-      (student) => student.status === "Present"
-    ).length;
-
-    const finalAbsent = students.filter(
-      (student) => student.status !== "Present"
-    ).length;
-
-    const record = {
-      id: Date.now(),
-      date: session.date,
-      startTime: session.startTime,
-      endTime: now.toLocaleTimeString("en-IN", {
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
-      total: students.length,
-      present: finalPresent,
-      absent: finalAbsent,
-      percentage: students.length
-        ? Math.round((finalPresent / students.length) * 100)
-        : 0,
-    };
-
-    setHistory((prev) => [record, ...prev]);
-
-    setStudents((prev) =>
-      prev.map((student) => ({
-        ...student,
-        status: student.status === "Present" ? "Present" : "Absent",
-      }))
-    );
-
-    setSession({
-      isOpen: false,
-      date: "",
-      startTime: "",
-    });
+    try {
+      await apiRequest(
+        `/api/attendance/sessions/${encodeURIComponent(session.id)}/close`,
+        { method: "POST" }
+      );
+      await loadState();
+    } catch (requestError) {
+      setError(requestError.message);
+    }
   };
+
+  if (loading) return <LoadingPage />;
 
   return (
     <div className="mentor-attendance-layout">
@@ -140,6 +115,8 @@ function MentorAttendance() {
             })}
           </div>
         </div>
+
+        {error ? <p role="alert">{error}</p> : null}
 
         <div className="attendance-session-card">
           <div className="attendance-session-info">
