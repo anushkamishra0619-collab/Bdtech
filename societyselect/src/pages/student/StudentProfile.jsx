@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import LoadingPage from "../../Components/LoadingPage.jsx";
+import { apiRequest } from "../../utils/api.js";
 import {
   achievementsData,
   additionalProfileData,
@@ -321,6 +323,8 @@ const EditableProfileCollection = ({
 
 const StudentProfile = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [profileError, setProfileError] = useState("");
   const [personalInformation, setPersonalInformation] = useState(
     personalInformationData,
   );
@@ -397,6 +401,74 @@ const StudentProfile = () => {
 
   const closeMenu = () => setIsMenuOpen(false);
 
+  useEffect(() => {
+    let active = true;
+    apiRequest("/api/profile/me")
+      .then((data) => {
+        if (!active) return;
+        const user = data.user || {};
+
+        const loadedPersonal = {
+          ...personalInformationData,
+          fullName: user.fullName || personalInformationData.fullName,
+          collegeEmail: user.email || personalInformationData.collegeEmail,
+          phoneNumber: user.phone || personalInformationData.phoneNumber,
+          address: user.address || personalInformationData.address,
+        };
+        setPersonalInformation(loadedPersonal);
+        setInformationDraft(loadedPersonal);
+
+        const loadedAcademic = {
+          ...academicInformationData,
+          universityRollNumber: user.rollNo || academicInformationData.universityRollNumber,
+          studentId: user.studentNumber || academicInformationData.studentId,
+          branch: user.branch || academicInformationData.branch,
+          academicYear: user.year || academicInformationData.academicYear,
+        };
+        setAcademicInformation(loadedAcademic);
+        setAcademicInformationDraft(loadedAcademic);
+
+        if (Array.isArray(user.skills)) {
+          setTechnicalSkills((current) => current.map((category, index) =>
+            index === 0
+              ? {
+                  ...category,
+                  skills: user.skills.map((name) => ({ name, proficiency: 75 })),
+                }
+              : category
+          ));
+          setTechnicalSkillsDraft((current) => current.map((category, index) =>
+            index === 0
+              ? {
+                  ...category,
+                  skills: user.skills.map((name) => ({ name, proficiency: 75 })),
+                }
+              : category
+          ));
+        }
+
+        setGithubActivity((current) => ({
+          ...current,
+          profileUrl: user.githubUrl || current.profileUrl,
+          username: user.githubUsername || current.username,
+        }));
+        setGithubDraft((current) => ({
+          ...current,
+          profileUrl: user.githubUrl || current.profileUrl,
+          username: user.githubUsername || current.username,
+        }));
+      })
+      .catch((error) => {
+        if (active) setProfileError(error.message);
+      })
+      .finally(() => {
+        if (active) setProfileLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const startEditingInformation = () => {
     setInformationDraft({ ...personalInformation });
     setInformationErrors({});
@@ -417,17 +489,36 @@ const StudentProfile = () => {
     });
   };
 
-  const savePersonalInformation = (event) => {
+  const savePersonalInformation = async (event) => {
     event.preventDefault();
     const errors = validatePersonalInformation(informationDraft);
     if (Object.keys(errors).length > 0) {
       setInformationErrors(errors);
       return;
     }
-
-    setPersonalInformation({ ...informationDraft });
-    setInformationErrors({});
-    setIsEditingInformation(false);
+    try {
+      const data = await apiRequest("/api/profile/me", {
+        method: "PUT",
+        body: {
+          fullName: informationDraft.fullName,
+          phone: informationDraft.phoneNumber.replace(/\D/g, ""),
+          bio: informationDraft.address,
+        },
+      });
+      const user = data.user || {};
+      const saved = {
+        ...informationDraft,
+        fullName: user.fullName || informationDraft.fullName,
+        phoneNumber: user.phone || informationDraft.phoneNumber,
+      };
+      setPersonalInformation(saved);
+      setInformationDraft(saved);
+      setInformationErrors({});
+      setIsEditingInformation(false);
+      setLastUpdated("Today");
+    } catch (error) {
+      setInformationErrors({ form: error.message });
+    }
   };
 
   const cancelPersonalInformationEdit = () => {
@@ -449,10 +540,32 @@ const StudentProfile = () => {
     }));
   };
 
-  const saveAcademicInformation = (event) => {
+  const saveAcademicInformation = async (event) => {
     event.preventDefault();
-    setAcademicInformation({ ...academicInformationDraft });
-    setIsEditingAcademicInformation(false);
+    try {
+      const data = await apiRequest("/api/profile/me", {
+        method: "PUT",
+        body: {
+          branch: academicInformationDraft.branch,
+          rollNo: academicInformationDraft.universityRollNumber,
+          year: academicInformationDraft.academicYear,
+        },
+      });
+      const user = data.user || {};
+      const saved = {
+        ...academicInformationDraft,
+        branch: user.branch || academicInformationDraft.branch,
+        universityRollNumber: user.rollNo || academicInformationDraft.universityRollNumber,
+        studentId: user.studentNumber || academicInformationDraft.studentId,
+        academicYear: user.year || academicInformationDraft.academicYear,
+      };
+      setAcademicInformation(saved);
+      setAcademicInformationDraft(saved);
+      setIsEditingAcademicInformation(false);
+      setLastUpdated("Today");
+    } catch (error) {
+      setProfileError(error.message);
+    }
   };
 
   const cancelAcademicInformationEdit = () => {
@@ -527,12 +640,24 @@ const StudentProfile = () => {
     );
   };
 
-  const saveTechnicalSkills = (event) => {
+  const saveTechnicalSkills = async (event) => {
     event.preventDefault();
-    setTechnicalSkills(cloneTechnicalSkills(technicalSkillsDraft));
-    setNewSkills({});
-    setSkillErrors({});
-    setIsEditingSkills(false);
+    const skills = technicalSkillsDraft
+      .flatMap((category) => category.skills.map((skill) => skill.name.trim()))
+      .filter(Boolean);
+    try {
+      await apiRequest("/api/profile/me", {
+        method: "PUT",
+        body: { skills },
+      });
+      setTechnicalSkills(cloneTechnicalSkills(technicalSkillsDraft));
+      setNewSkills({});
+      setSkillErrors({});
+      setIsEditingSkills(false);
+      setLastUpdated("Today");
+    } catch (error) {
+      setSkillErrors({ form: error.message });
+    }
   };
 
   const cancelTechnicalSkillsEdit = () => {
@@ -705,7 +830,7 @@ const StudentProfile = () => {
     }));
   };
 
-  const saveGithub = (event) => {
+  const saveGithub = async (event) => {
     event.preventDefault();
     try {
       const profileUrl = new URL(githubDraft.profileUrl);
@@ -713,10 +838,27 @@ const StudentProfile = () => {
     } catch {
       return;
     }
-
-    setGithubActivity({ ...githubActivity, ...githubDraft });
-    setIsEditingGithub(false);
-    setLastUpdated("Today");
+    try {
+      const data = await apiRequest("/api/profile/me", {
+        method: "PUT",
+        body: {
+          githubUsername: githubDraft.username,
+          githubUrl: githubDraft.profileUrl,
+        },
+      });
+      const user = data.user || {};
+      const saved = {
+        ...githubDraft,
+        username: user.githubUsername || githubDraft.username,
+        profileUrl: user.githubUrl || githubDraft.profileUrl,
+      };
+      setGithubActivity({ ...githubActivity, ...saved });
+      setGithubDraft(saved);
+      setIsEditingGithub(false);
+      setLastUpdated("Today");
+    } catch (error) {
+      setProfileError(error.message);
+    }
   };
 
   const cancelGithubEdit = () => {
@@ -784,6 +926,8 @@ const StudentProfile = () => {
     setIsEditingAdditional(false);
   };
 
+  if (profileLoading) return <LoadingPage />;
+
   const formatDateOfBirth = (dateOfBirth) => {
     if (!dateOfBirth) return "Not provided";
 
@@ -796,6 +940,7 @@ const StudentProfile = () => {
 
   return (
     <main className="student-profile-page">
+      {profileError ? <p role="alert">{profileError}</p> : null}
       <header className="profile-navbar">
         <a className="profile-brand" href="/student/dashboard" aria-label="SocietySelect AI home">
           <img src="/logo.jpeg" alt="Socia" />

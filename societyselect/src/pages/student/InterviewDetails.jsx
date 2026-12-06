@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Bell,
   CalendarCheck,
@@ -34,6 +34,8 @@ import {
   selectionJourney,
   upcomingInterview,
 } from "../../data/InterviewDetailsData";
+import LoadingPage from "../../Components/LoadingPage.jsx";
+import { apiRequest } from "../../utils/api.js";
 import "../../styles/InterviewDetails.css";
 
 const overviewIcons = {
@@ -346,15 +348,86 @@ const InstructionsCard = ({ instructions }) => (
 
 const InterviewDetails = () => {
   const [semester, setSemester] = useState(interviewPage.semester.value);
-  const canJoin = isInterviewJoinable(upcomingInterview);
+  const [interviewData, setInterviewData] = useState(null);
+  const [interviewError, setInterviewError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    apiRequest("/api/application/interview")
+      .then((data) => {
+        if (active) setInterviewData(data);
+      })
+      .catch((error) => {
+        if (active) setInterviewError(error.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (!interviewData && !interviewError) return <LoadingPage />;
+
+  const interview = interviewData?.interview;
+  const scheduledDate = interview?.scheduledAt ? new Date(interview.scheduledAt) : null;
+  const liveUpcomingInterview = scheduledDate
+    ? {
+        ...upcomingInterview,
+        id: "application-interview",
+        society: interviewData.societyName || interviewData.domain || "Society",
+        status: "Scheduled",
+        round: "Interview",
+        date: {
+          month: scheduledDate.toLocaleString("en-US", { month: "short" }).toUpperCase(),
+          day: String(scheduledDate.getDate()).padStart(2, "0"),
+          weekday: scheduledDate.toLocaleString("en-US", { weekday: "long" }),
+          year: String(scheduledDate.getFullYear()),
+          iso: scheduledDate.toISOString().slice(0, 10),
+        },
+        time: scheduledDate.toLocaleTimeString("en-IN", {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+        mode: interview.mode === "OFFLINE" ? "Offline" : "Online",
+        meeting: {
+          label: interview.mode === "OFFLINE" ? "Venue" : "Meeting Link",
+          placeholder: interview.mode === "OFFLINE"
+            ? "[Venue will appear here]"
+            : "[Meeting link will appear here]",
+          url: interview.meetLinkOrVenue || "",
+          isActive: Boolean(interview.meetLinkOrVenue),
+        },
+      }
+    : {
+        ...upcomingInterview,
+        society: interviewData?.domain || "Society",
+        status: "Awaiting",
+        date: {
+          month: "---",
+          day: "--",
+          weekday: "Not scheduled",
+          year: "----",
+          iso: "",
+        },
+        time: "Not scheduled",
+        mode: "Not scheduled",
+        meeting: {
+          label: "Meeting Link",
+          placeholder: "No interview slot has been scheduled.",
+          url: "",
+          isActive: false,
+        },
+      };
+
+  const canJoin = isInterviewJoinable(liveUpcomingInterview);
 
   const handleJoin = () => {
     if (!canJoin) return;
-    window.open(upcomingInterview.meeting.url, "_blank", "noopener,noreferrer");
+    window.open(liveUpcomingInterview.meeting.url, "_blank", "noopener,noreferrer");
   };
 
   return (
     <main className="interview-details-page">
+      {interviewError ? <p role="alert">{interviewError}</p> : null}
       <Topbar data={interviewTopbar} />
 
       <div className="iv-shell">
@@ -396,7 +469,7 @@ const InterviewDetails = () => {
         <div className="iv-content-grid">
           <div className="iv-main-column">
             <UpcomingInterviewCard
-              interview={upcomingInterview}
+              interview={liveUpcomingInterview}
               canJoin={canJoin}
               onJoin={handleJoin}
             />

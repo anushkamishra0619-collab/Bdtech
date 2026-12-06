@@ -48,6 +48,8 @@ import {
   resultTones,
   upcomingDeadlines,
 } from "../../data/ExaminationData";
+import LoadingPage from "../../Components/LoadingPage.jsx";
+import { apiRequest } from "../../utils/api.js";
 import "../../styles/OnlineExamination.css";
 
 const overviewIcons = {
@@ -696,6 +698,63 @@ const OnlineExamination = () => {
   const [activeCategory, setActiveCategory] = useState("all");
   const [detailsExam, setDetailsExam] = useState(null);
   const [resultExam, setResultExam] = useState(null);
+  const [liveExams, setLiveExams] = useState([]);
+  const [examLoading, setExamLoading] = useState(true);
+  const [examError, setExamError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    apiRequest("/api/student/exams")
+      .then((data) => {
+        if (!active) return;
+        const mapped = (data.data || []).map((item) => {
+          const exam = item.exam || {};
+          const start = exam.startDate ? new Date(exam.startDate) : null;
+          const end = exam.endDate ? new Date(exam.endDate) : null;
+          const formatDate = (date) => date
+            ? date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
+            : "Not set";
+          const now = Date.now();
+          const available = Boolean(start && end && now >= start.getTime() && now <= end.getTime());
+          return {
+            ...featuredExamination,
+            id: exam._id || item.assignmentId,
+            name: exam.name || "Examination",
+            subject: exam.subject || "General",
+            mentor: "Assigned Mentor",
+            mentorRole: "Mentor",
+            category: "domain",
+            categories: ["all", "domain"],
+            description: exam.description || "Assigned online assessment.",
+            startDate: formatDate(start),
+            endDate: formatDate(end),
+            window: start && end ? `${formatDate(start)} - ${formatDate(end)}` : "Schedule not set",
+            duration: exam.duration ? `${exam.duration} minutes` : "Duration not set",
+            totalMarks: exam.totalMarks ?? 0,
+            passingMarks: exam.passingMarks ?? 0,
+            assessmentUrl: exam.unstopLink || "",
+            isAvailable: available,
+            attemptStatus: item.participationStatus || "NOT_STARTED",
+            statusLabel: exam.status === "UPCOMING" ? "Upcoming" : "Available",
+            statusTone: exam.status === "UPCOMING" ? "blue" : "green",
+            deadlineState: available ? "open" : "upcoming",
+            deadlineLabel: available ? "Assessment open" : "Scheduled",
+            resultState: "pending",
+            resultStatus: "Pending",
+          };
+        });
+        setLiveExams(mapped);
+      })
+      .catch((error) => {
+        if (active) setExamError(error.message);
+      })
+      .finally(() => {
+        if (active) setExamLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   const [readNotifications, setReadNotifications] = useState(() =>
     examinationNotifications
       .filter((notification) => notification.isRead)
@@ -706,10 +765,10 @@ const OnlineExamination = () => {
   const closeResult = useCallback(() => setResultExam(null), []);
 
   const visibleExams = useMemo(() => {
-    const allExams = [featuredExamination, ...examinationAssignments];
+    const allExams = liveExams;
     if (activeCategory === "all") return allExams;
     return allExams.filter((exam) => exam.categories.includes(activeCategory));
-  }, [activeCategory]);
+  }, [activeCategory, liveExams]);
 
   const featuredVisible = visibleExams.some(
     (exam) => exam.id === featuredExamination.id,
@@ -721,8 +780,11 @@ const OnlineExamination = () => {
     (notification) => !readNotifications.includes(notification.id),
   ).length;
 
+  if (examLoading) return <LoadingPage />;
+
   return (
     <main className="examination-page">
+      {examError ? <p role="alert">{examError}</p> : null}
       <div className="ex-shell">
         <Reveal as="header" index={0} className="ex-page-header">
           <nav className="ex-breadcrumb" aria-label="Breadcrumb">
