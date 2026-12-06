@@ -42,12 +42,19 @@
 .navbar-brand {
   display: inline-flex;
   flex-shrink: 0;
-  align-items: baseline;
+  align-items: center;
   gap: 5px;
   color: var(--ink);
   font-family: "Cormorant Garamond", Georgia, "Times New Roman", serif;
   font-size: 21px;
   letter-spacing: -0.5px;
+}
+
+.navbar-logo {
+  display: block;
+  width: 120px;
+  height: auto;
+  object-fit: contain;
 }
 
 .brand-ai {

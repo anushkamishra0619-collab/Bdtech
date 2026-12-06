@@ -34,6 +34,14 @@
 .error-header {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+}
+
+.error-brand img {
+  display: block;
+  width: 140px;
+  height: auto;
+  object-fit: contain;
 }
 
 .error-menu-btn {

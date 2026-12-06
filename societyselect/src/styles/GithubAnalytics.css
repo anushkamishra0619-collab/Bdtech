@@ -39,13 +39,20 @@
 
 .gh-page .github-analytics-brand {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: 5px;
   color: var(--gh-ink);
   font-family: "Cormorant Garamond", Georgia, "Times New Roman", serif;
   font-size: 24px;
   letter-spacing: -0.5px;
   white-space: nowrap;
+}
+
+.gh-page .github-analytics-brand img {
+  display: block;
+  width: 150px;
+  height: auto;
+  object-fit: contain;
 }
 
 .gh-page .github-analytics-brand-ai {

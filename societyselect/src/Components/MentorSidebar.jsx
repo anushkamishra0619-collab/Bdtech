@@ -1,5 +1,15 @@
 import { useEffect, useState } from "react";
-import { LayoutDashboard, Users, ClipboardCheck, CalendarDays, MessageSquare, TrendingUp, Award, Settings, LogOut, } from "lucide-react";
+import {
+  LayoutDashboard,
+  Users,
+  ClipboardCheck,
+  CalendarDays,
+  MessageSquare,
+  TrendingUp,
+  Award,
+  LogOut,
+  Building2,
+} from "lucide-react";
 import { navigateTo } from "../utils/navigation";
 import "./MentorSidebar.css";
 

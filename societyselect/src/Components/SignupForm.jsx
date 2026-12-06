@@ -93,7 +93,7 @@ export default function SignupForm() {
 
       <div className="signup-card">
         <div className="signup-heading">
-          <span className="signup-logo">SA</span>
+          <img className="signup-logo" src="/logo.jpeg" alt="Socia" />
           <h1>Create Account</h1>
           <p>Join Socia AI and explore your potential.</p>
         </div>

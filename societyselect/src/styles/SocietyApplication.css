@@ -34,13 +34,20 @@
 .society-navbar-brand {
   display: inline-flex;
   flex: 0 0 auto;
-  align-items: baseline;
+  align-items: center;
   gap: 6px;
   color: var(--society-ink);
   font-family: "Cormorant Garamond", Georgia, "Times New Roman", serif;
   font-size: 22px;
   letter-spacing: -0.5px;
   white-space: nowrap;
+}
+
+.society-navbar-brand img {
+  display: block;
+  width: 145px;
+  height: auto;
+  object-fit: contain;
 }
 
 .society-navbar-brand small {

@@ -1,5 +1,27 @@
 # React + Vite
 
+## SocietySelect backend
+
+The Express/MongoDB backend is included in `backend/`.
+
+1. Copy `backend/.env.example` to `backend/.env` and provide the required secrets and MongoDB connection string.
+2. Copy `.env.example` to `.env` for frontend overrides.
+3. Install dependencies:
+
+   ```bash
+   npm ci
+   npm --prefix backend ci
+   ```
+
+4. Start the services in separate terminals:
+
+   ```bash
+   npm run dev
+   npm run backend
+   ```
+
+The frontend uses `http://localhost:5000` by default. Set `VITE_API_BASE_URL` to the deployed backend URL when needed.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:

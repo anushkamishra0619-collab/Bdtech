@@ -32,7 +32,7 @@ import {
   CountUp,
   Reveal,
   SpotlightCard,
-} from "../../components/ui/DashboardEffects";
+} from "../../Components/ui/DashboardEffects.jsx";
 import {
   deadlineStates,
   examinationAssignments,

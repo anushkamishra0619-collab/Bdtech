@@ -37,7 +37,7 @@ const ApplicationTracking = () => {
           href="/student/dashboard"
           aria-label="SocietySelect AI home"
         >
-          <span>SocietySelect</span>
+          <img src="/logo.jpeg" alt="Socia" />
           <small>AI</small>
         </a>
         <a className="society-tracking-back-link" href="/student/application">

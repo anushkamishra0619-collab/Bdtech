@@ -180,7 +180,7 @@ const StudentDashboard = () => {
     <main className="student-dashboard">
       <header className="dashboard-navbar">
         <a className="navbar-brand" href="/student/dashboard" aria-label="Socia AI home">
-          <span className="brand-name">Socia</span>
+          <img className="navbar-logo" src="/logo.jpeg" alt="Socia" />
           <span className="brand-ai">AI</span>
         </a>
 

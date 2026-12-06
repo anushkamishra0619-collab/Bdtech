@@ -798,7 +798,7 @@ const StudentProfile = () => {
     <main className="student-profile-page">
       <header className="profile-navbar">
         <a className="profile-brand" href="/student/dashboard" aria-label="SocietySelect AI home">
-          Society<em>Select</em> <span>AI</span>
+          <img src="/logo.jpeg" alt="Socia" />
         </a>
 
         <nav

@@ -41,7 +41,7 @@ function LandingPage() {
       <main className="landing-container">
         <header className="landing-navbar">
           <a href="/" className="brand">
-            Society<span>Select</span>
+            <img src="/logo.jpeg" alt="Socia" />
           </a>
           <nav className="nav-links">
             <a href="#home">Home</a>
@@ -184,7 +184,7 @@ function LandingPage() {
         </section>
         <footer className="landing-footer">
           <a href="/" className="brand">
-            Society<span>Select</span>
+            <img src="/logo.jpeg" alt="Socia" />
           </a>
           <p>Beyond Marks. Beyond Interviews. Discover Real Potential.</p>
           <div className="footer-links">

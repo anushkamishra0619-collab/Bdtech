@@ -38,9 +38,8 @@ const StudentSidebar = () => {
   return (
     <aside className={`student-sidebar${isCollapsed ? " is-collapsed" : ""}`}>
       <div className="student-sidebar-header">
-        <div className="student-sidebar-brand" aria-label="SocietySelect AI">
-          <span className="student-sidebar-brand-name">SocietySelect</span>
-          <span className="student-sidebar-brand-ai">AI</span>
+        <div className="student-sidebar-brand" aria-label="Socia">
+          <img src="/logo.jpeg" alt="Socia" />
         </div>
         <button
           className="student-sidebar-toggle"

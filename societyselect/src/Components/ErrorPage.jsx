@@ -271,6 +271,9 @@ export default function ErrorPage({
       <div className="error-card">
         {/* Top-left hamburger menu icon */}
         <header className="error-header">
+          <a className="error-brand" href="/" aria-label="Socia home">
+            <img src="/logo.jpeg" alt="Socia" />
+          </a>
           <button
             type="button"
             className="error-menu-btn"

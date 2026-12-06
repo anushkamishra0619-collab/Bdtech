@@ -17,11 +17,15 @@
 
 .profile-brand {
   flex: 0 0 auto;
-  color: #26364b;
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: 28px;
-  letter-spacing: 0.035em;
-  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+}
+
+.profile-brand img {
+  display: block;
+  width: 150px;
+  height: auto;
+  object-fit: contain;
 }
 
 .profile-brand em {

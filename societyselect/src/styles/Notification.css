@@ -35,13 +35,20 @@
 
 .notifications-brand {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: 5px;
   color: var(--notification-ink);
   font-family: "Cormorant Garamond", Georgia, "Times New Roman", serif;
   font-size: 24px;
   letter-spacing: -0.5px;
   white-space: nowrap;
+}
+
+.notifications-brand img {
+  display: block;
+  width: 150px;
+  height: auto;
+  object-fit: contain;
 }
 
 .notifications-brand-ai {

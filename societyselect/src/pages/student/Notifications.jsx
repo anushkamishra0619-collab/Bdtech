@@ -149,7 +149,7 @@ const Notifications = () => {
           href="/student/dashboard"
           aria-label="SocietySelect AI home"
         >
-          <span>SocietySelect</span>
+          <img src="/logo.jpeg" alt="Socia" />
           <span className="notifications-brand-ai">AI</span>
         </a>
 

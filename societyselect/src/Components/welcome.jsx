@@ -386,10 +386,12 @@ export default function LoginPage({ initialMode = "login" }) {
 
   return (
     <div className={`auth-page ${isSignup ? "signup-active" : ""}`}>
-      <a href="/" className="auth-home-link">
-        <FaArrowLeft aria-hidden="true" />
-        Back to Home
-      </a>
+      <header className="auth-page-header">
+        <a href="/" className="auth-home-link">
+          <FaArrowLeft aria-hidden="true" />
+          Back to Home
+        </a>
+      </header>
 
       <div className={`auth-container ${isSignup ? "active" : ""}`}>
         {/* LOGIN FORM */}

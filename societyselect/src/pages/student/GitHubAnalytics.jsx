@@ -462,7 +462,7 @@ const GitHubAnalytics = () => {
             href="/student/dashboard"
             aria-label="SocietySelect AI home"
           >
-            <span>SocietySelect</span>
+            <img src="/logo.jpeg" alt="Socia" />
             <span className="github-analytics-brand-ai">AI</span>
           </a>
 
