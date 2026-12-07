@@ -512,6 +512,11 @@
   color: #fff;
 }
 
+.profile-information-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
 .profile-information-action:focus-visible {
   outline: 2px solid #477b94;
   outline-offset: 4px;
@@ -1160,6 +1165,19 @@
   color: #35485a;
   font-size: 12px;
   font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.profile-society-detail a {
+  color: #477b94;
+  font-size: 12px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.profile-society-detail a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .profile-society-detail .profile-information-control {
@@ -1441,6 +1459,51 @@
   color: #35485a;
   font-size: 12px;
   font-weight: 500;
+}
+
+.profile-github-list-item strong a {
+  color: #477b94;
+}
+
+.profile-github-list-item strong a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.profile-status-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: calc(100% - 112px);
+  max-width: 1488px;
+  margin: 0 auto 20px;
+  padding: 14px 20px;
+  border-radius: 14px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.profile-status-banner.is-success {
+  border: 1px solid #c9dfe2;
+  background: #f3f8f9;
+  color: #2f5b70;
+}
+
+.profile-status-banner.is-error {
+  border: 1px solid #e6c6c5;
+  background: #fdf4f4;
+  color: #9e3937;
+}
+
+.profile-status-dismiss {
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
 }
 
 .profile-github-list-item span {
@@ -1744,8 +1807,12 @@ textarea.profile-information-control {
     margin-left: auto;
   }
 
-  .profile-hero {
+  .profile-hero,
+  .profile-status-banner {
     width: calc(100% - 44px);
+  }
+
+  .profile-hero {
     min-height: 0;
     padding: 34px 32px;
     border-radius: 36px 96px 96px 36px;
@@ -1800,8 +1867,12 @@ textarea.profile-information-control {
 }
 
 @media (max-width: 600px) {
-  .profile-hero {
+  .profile-hero,
+  .profile-status-banner {
     width: calc(100% - 32px);
+  }
+
+  .profile-hero {
     padding: 28px 22px;
     border-radius: 30px 72px 72px 30px;
   }

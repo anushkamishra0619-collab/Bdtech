@@ -1,465 +1,378 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import LoadingPage from "../../Components/LoadingPage.jsx";
 import { apiRequest } from "../../utils/api.js";
-import {
-  achievementsData,
-  additionalProfileData,
-  academicInformationData,
-  collegeSocietyData,
-  extracurricularActivitiesData,
-  githubActivityData,
-  performanceData,
-  personalInformationData,
-  profileCompletionData,
-  profileDocumentsData,
-  profileSummaryData,
-  studentData,
-  studentProjectsData,
-  technicalSkillsData,
-} from "../../data/studentProfileData";
 import "../../styles/profile.css";
 
-const personalInformationFields = [
-  { key: "fullName", label: "Full Name", type: "text" },
-  { key: "personalEmail", label: "Personal Email", type: "email" },
-  { key: "collegeEmail", label: "College Email", type: "email" },
-  { key: "phoneNumber", label: "Phone Number", type: "tel" },
-  { key: "dateOfBirth", label: "Date of Birth", type: "date" },
-  { key: "gender", label: "Gender", type: "select" },
-  { key: "address", label: "Address", type: "textarea", isWide: true },
-  { key: "city", label: "City", type: "text" },
-  { key: "state", label: "State", type: "text" },
-];
+const DOMAIN_OPTIONS = ["Web Development", "App Development", "ML", "Designer"];
+const YEAR_OPTIONS = ["1st Year", "2nd Year", "3rd Year", "4th Year"];
 
-const academicInformationFields = [
-  { key: "universityName", label: "University Name", type: "text" },
-  { key: "universityRollNumber", label: "University Roll Number", type: "text" },
-  { key: "studentId", label: "Student ID", type: "text" },
-  { key: "course", label: "Course", type: "text" },
-  { key: "branch", label: "Branch", type: "text" },
-  { key: "academicYear", label: "Academic Year", type: "text" },
-  { key: "currentSemester", label: "Current Semester", type: "text" },
-  { key: "admissionYear", label: "Admission Year", type: "number" },
-  {
-    key: "currentCgpa",
-    label: "Current CGPA",
-    type: "number",
-    min: "0",
-    max: "10",
-    step: "0.01",
-    suffix: " / 10",
-  },
-  { key: "academicPerformance", label: "Academic Performance", type: "text" },
-];
-
-const emptyProjectDraft = {
-  name: "",
-  description: "",
-  technologyStack: "",
-  role: "Full Stack",
-  githubUrl: "",
-  liveDemoUrl: "",
-  status: "In Progress",
+const formatEnumLabel = (value, fallback = "Not set") => {
+  if (!value) return fallback;
+  return String(value)
+    .toLowerCase()
+    .split("_")
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
 };
 
-const validateProject = (project) => {
+const formatDate = (value, fallback = "Not available") => {
+  if (!value) return fallback;
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return fallback;
+  return parsed.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+};
+
+const extractGithubUsername = (username, ...urls) => {
+  if (username && username.trim()) {
+    return username.trim().replace(/^@/, "");
+  }
+  for (const value of urls) {
+    if (!value) continue;
+    const match = String(value).match(
+      /github\.com\/([A-Za-z0-9-]+)(?:\/|$|\?)/i,
+    );
+    if (match?.[1]) return match[1];
+  }
+  return "";
+};
+
+const isValidHttpUrl = (value, { allowEmpty = true } = {}) => {
+  const trimmed = String(value || "").trim();
+  if (!trimmed) return allowEmpty;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+};
+
+const formatTaskSubmissionStatus = (submission) => {
+  if (!submission) return "Not Submitted";
+  if (submission.status === "GRADED") return "Completed";
+  if (submission.status === "REVISION_REQUESTED") return "Revision Requested";
+  return "In Progress";
+};
+
+const validatePersonalInformation = (draft) => {
   const errors = {};
-  const validateUrl = (value) => {
-    if (!value.trim()) return true;
-
-    try {
-      const url = new URL(value.trim());
-      return url.protocol === "http:" || url.protocol === "https:";
-    } catch {
-      return false;
-    }
-  };
-
-  if (!project.name.trim()) {
-    errors.name = "Enter a project name.";
+  if (!draft.fullName || draft.fullName.trim().length < 2) {
+    errors.fullName = "Full name must be at least 2 characters.";
   }
-  if (!validateUrl(project.githubUrl)) {
-    errors.githubUrl = "Enter a valid HTTP or HTTPS repository URL.";
+  const cleanPhone = String(draft.phone || "").replace(/\s+/g, "");
+  if (cleanPhone && !/^[0-9]{10}$/.test(cleanPhone)) {
+    errors.phone = "Phone number must be 10 digits (or leave blank).";
   }
-  if (!validateUrl(project.liveDemoUrl)) {
-    errors.liveDemoUrl = "Enter a valid HTTP or HTTPS demo URL.";
+  if (String(draft.bio || "").trim().length > 300) {
+    errors.bio = "Bio cannot exceed 300 characters.";
   }
-
   return errors;
 };
 
-const validatePersonalInformation = (information) => {
+const validateAcademicInformation = (draft) => {
   const errors = {};
-  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  const phoneDigits = information.phoneNumber.replace(/\D/g, "");
-  const phonePattern = /^\+?[\d\s().-]+$/;
-
-  if (!emailPattern.test(information.personalEmail)) {
-    errors.personalEmail = "Enter a valid personal email address.";
+  if (!draft.domain || draft.domain.trim().length < 2) {
+    errors.domain = "Domain must be at least 2 characters.";
   }
-  if (!emailPattern.test(information.collegeEmail)) {
-    errors.collegeEmail = "Enter a valid college email address.";
+  if (String(draft.section || "").trim().length > 10) {
+    errors.section = "Section cannot exceed 10 characters.";
   }
-  if (
-    !phonePattern.test(information.phoneNumber) ||
-    phoneDigits.length < 7 ||
-    phoneDigits.length > 15
-  ) {
-    errors.phoneNumber = "Enter a valid phone number with 7 to 15 digits.";
+  if (String(draft.rollNo || "").trim().length > 30) {
+    errors.rollNo = "Roll number cannot exceed 30 characters.";
   }
-
   return errors;
 };
 
-const cloneTechnicalSkills = (categories) =>
-  categories.map((category) => ({
-    ...category,
-    skills: category.skills.map((skill) => ({ ...skill })),
-  }));
+const validateProjectSubmission = (draft) => {
+  const errors = {};
+  if (!draft.taskId) {
+    errors.taskId = "Select an assigned task.";
+  }
+  if (!isValidHttpUrl(draft.repoUrl, { allowEmpty: false })) {
+    errors.repoUrl = "Enter a valid HTTP or HTTPS GitHub repository URL.";
+  }
+  if (!isValidHttpUrl(draft.liveUrl, { allowEmpty: true })) {
+    errors.liveUrl = "Enter a valid HTTP or HTTPS live deployment URL.";
+  }
+  if (String(draft.notes || "").trim().length > 500) {
+    errors.notes = "Notes cannot exceed 500 characters.";
+  }
+  return errors;
+};
 
-const EditableProfileCollection = ({
-  eyebrow,
-  title,
-  addLabel,
-  fields,
-  initialRecords,
-  emptyText,
-  renderRecord,
-}) => {
-  const [records, setRecords] = useState(() =>
-    initialRecords.map((record) => ({ ...record })),
-  );
-  const [draft, setDraft] = useState(null);
-  const [editingId, setEditingId] = useState(null);
-  const [errors, setErrors] = useState({});
-  const [expandedId, setExpandedId] = useState(null);
+const computeProfileCompletion = (user, application) => {
+  const checks = [
+    {
+      label: "Full name",
+      missingLabel: "Add your full name",
+      done: Boolean(user?.fullName?.trim()),
+    },
+    {
+      label: "Phone number",
+      missingLabel: "Add a 10-digit phone number",
+      done: Boolean(user?.phone?.trim()),
+    },
+    {
+      label: "Bio",
+      missingLabel: "Write a short bio",
+      done: Boolean(user?.bio?.trim()),
+    },
+    {
+      label: "Academic details",
+      missingLabel: "Complete branch, year, and roll number",
+      done: Boolean(
+        user?.branch?.trim() && user?.year?.trim() && user?.rollNo?.trim(),
+      ),
+    },
+    {
+      label: "Society domain",
+      missingLabel: "Select your society domain",
+      done: Boolean(user?.domain?.trim()),
+    },
+    {
+      label: "Technical skills",
+      missingLabel: "Add at least one technical skill",
+      done: Array.isArray(user?.skills) && user.skills.length > 0,
+    },
+    {
+      label: "GitHub profile",
+      missingLabel: "Link your GitHub username or profile URL",
+      done: Boolean(user?.githubUsername?.trim() || user?.githubUrl?.trim()),
+    },
+    {
+      label: "Society application",
+      missingLabel: "Submit your society application",
+      done: Boolean(application),
+    },
+  ];
 
-  const beginAdd = () => {
-    setDraft(
-      Object.fromEntries(fields.map((field) => [field.key, field.defaultValue || ""])),
-    );
-    setEditingId(null);
-    setErrors({});
-  };
+  const completedSections = checks
+    .filter((item) => item.done)
+    .map((item) => item.label);
+  const missingInformation = checks
+    .filter((item) => !item.done)
+    .map((item) => item.missingLabel);
+  const percentage = Math.round((completedSections.length / checks.length) * 100);
 
-  const beginEdit = (record) => {
-    setDraft({ ...record });
-    setEditingId(record.id);
-    setErrors({});
-  };
+  return { percentage, completedSections, missingInformation };
+};
 
-  const cancelEdit = () => {
-    setDraft(null);
-    setEditingId(null);
-    setErrors({});
-  };
-
-  const updateDraft = (event) => {
-    const { name, value } = event.target;
-    setDraft((currentDraft) => ({ ...currentDraft, [name]: value }));
-    setErrors((currentErrors) => {
-      if (!currentErrors[name]) return currentErrors;
-      const nextErrors = { ...currentErrors };
-      delete nextErrors[name];
-      return nextErrors;
-    });
-  };
-
-  const saveRecord = (event) => {
-    event.preventDefault();
-    const nextErrors = {};
-    fields.forEach((field) => {
-      if (field.required && !String(draft[field.key] || "").trim()) {
-        nextErrors[field.key] = `${field.label} is required.`;
-      }
-    });
-    if (Object.keys(nextErrors).length) {
-      setErrors(nextErrors);
-      return;
-    }
-
-    const savedRecord = {
-      ...draft,
-      id: editingId || `${title.toLowerCase().replace(/\W+/g, "-")}-${Date.now()}`,
-    };
-    setRecords((currentRecords) =>
-      editingId
-        ? currentRecords.map((record) =>
-            record.id === editingId ? savedRecord : record,
-          )
-        : [...currentRecords, savedRecord],
-    );
-    cancelEdit();
-  };
-
-  const deleteRecord = (recordId) => {
-    setRecords((currentRecords) =>
-      currentRecords.filter((record) => record.id !== recordId),
-    );
-    if (expandedId === recordId) setExpandedId(null);
-    if (editingId === recordId) cancelEdit();
-  };
-
-  return (
-    <section className="profile-information profile-extra-section">
-      <div className="profile-information-heading">
-        <div>
-          <p className="profile-information-eyebrow">{eyebrow}</p>
-          <h2>{title}</h2>
-        </div>
-        {!draft && (
-          <button
-            className="profile-information-action"
-            type="button"
-            onClick={beginAdd}
-          >
-            {addLabel}
-          </button>
-        )}
-      </div>
-
-      {draft && (
-        <form className="profile-extra-form" onSubmit={saveRecord} noValidate>
-          <div className="profile-extra-form-grid">
-            {fields.map((field) => {
-              const fieldId = `${title.toLowerCase().replace(/\W+/g, "-")}-${field.key}`;
-              return (
-                <div
-                  className={`profile-information-field${field.wide ? " is-wide" : ""}`}
-                  key={field.key}
-                >
-                  <label className="profile-information-label" htmlFor={fieldId}>
-                    {field.label}
-                  </label>
-                  {field.type === "select" ? (
-                    <select
-                      className="profile-information-control"
-                      id={fieldId}
-                      name={field.key}
-                      value={draft[field.key]}
-                      onChange={updateDraft}
-                    >
-                      {field.options.map((option) => (
-                        <option key={option}>{option}</option>
-                      ))}
-                    </select>
-                  ) : field.type === "textarea" ? (
-                    <textarea
-                      className="profile-information-control"
-                      id={fieldId}
-                      name={field.key}
-                      value={draft[field.key]}
-                      onChange={updateDraft}
-                      rows="3"
-                    />
-                  ) : (
-                    <input
-                      className={`profile-information-control${errors[field.key] ? " is-invalid" : ""}`}
-                      id={fieldId}
-                      name={field.key}
-                      type={field.type || "text"}
-                      value={draft[field.key]}
-                      onChange={updateDraft}
-                      required={field.required}
-                      aria-invalid={Boolean(errors[field.key])}
-                    />
-                  )}
-                  {errors[field.key] && (
-                    <p className="profile-information-error" role="alert">
-                      {errors[field.key]}
-                    </p>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-          <div className="profile-information-actions profile-extra-form-actions">
-            <button className="profile-information-action" type="submit">
-              {editingId ? "Save Changes" : "Save"}
-            </button>
-            <button
-              className="profile-information-action is-secondary"
-              type="button"
-              onClick={cancelEdit}
-            >
-              Cancel
-            </button>
-          </div>
-        </form>
-      )}
-
-      {records.length ? (
-        <div className="profile-record-grid">
-          {records.map((record) => (
-            <article className="profile-record-card" key={record.id}>
-              {renderRecord(record, {
-                isExpanded: expandedId === record.id,
-                toggleDetails: () =>
-                  setExpandedId((currentId) =>
-                    currentId === record.id ? null : record.id,
-                  ),
-              })}
-              <div className="profile-record-actions">
-                <button type="button" onClick={() => beginEdit(record)}>
-                  Edit
-                </button>
-                <button
-                  className="is-delete"
-                  type="button"
-                  onClick={() => deleteRecord(record.id)}
-                >
-                  Delete
-                </button>
-              </div>
-            </article>
-          ))}
-        </div>
-      ) : (
-        !draft && <p className="profile-extra-empty">{emptyText}</p>
-      )}
-    </section>
-  );
+const emptySubmissionDraft = {
+  taskId: "",
+  repoUrl: "",
+  liveUrl: "",
+  notes: "",
 };
 
 const StudentProfile = () => {
+  const navigate = useNavigate();
+  const personalSectionRef = useRef(null);
+
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [profileLoading, setProfileLoading] = useState(true);
   const [profileError, setProfileError] = useState("");
-  const [personalInformation, setPersonalInformation] = useState(
-    personalInformationData,
-  );
-  const [informationDraft, setInformationDraft] = useState(
-    personalInformationData,
-  );
+  const [profileNotice, setProfileNotice] = useState("");
+
+  const [user, setUser] = useState(null);
+  const [overview, setOverview] = useState(null);
+  const [applicationState, setApplicationState] = useState({
+    hasApplied: false,
+    stage: "NOT_APPLIED",
+    application: null,
+  });
+  const [tasksState, setTasksState] = useState({
+    tasks: [],
+    totalTasks: 0,
+    completedCount: 0,
+    avgScore: 0,
+  });
+  const [exams, setExams] = useState([]);
+  const [performanceHistory, setPerformanceHistory] = useState([]);
+  const [attendanceStats, setAttendanceStats] = useState(null);
+
+  // Personal info editing
   const [isEditingInformation, setIsEditingInformation] = useState(false);
+  const [informationDraft, setInformationDraft] = useState({
+    fullName: "",
+    phone: "",
+    bio: "",
+  });
   const [informationErrors, setInformationErrors] = useState({});
-  const [academicInformation, setAcademicInformation] = useState(
-    academicInformationData,
-  );
-  const [academicInformationDraft, setAcademicInformationDraft] = useState(
-    academicInformationData,
-  );
-  const [isEditingAcademicInformation, setIsEditingAcademicInformation] =
-    useState(false);
-  const [technicalSkills, setTechnicalSkills] = useState(() =>
-    cloneTechnicalSkills(technicalSkillsData),
-  );
-  const [technicalSkillsDraft, setTechnicalSkillsDraft] = useState(() =>
-    cloneTechnicalSkills(technicalSkillsData),
-  );
+  const [savingPersonal, setSavingPersonal] = useState(false);
+
+  // Academic info editing
+  const [isEditingAcademic, setIsEditingAcademic] = useState(false);
+  const [academicDraft, setAcademicDraft] = useState({
+    domain: "",
+    branch: "",
+    section: "",
+    rollNo: "",
+    year: "",
+  });
+  const [academicErrors, setAcademicErrors] = useState({});
+  const [savingAcademic, setSavingAcademic] = useState(false);
+
+  // Skills editing
   const [isEditingSkills, setIsEditingSkills] = useState(false);
-  const [newSkills, setNewSkills] = useState({});
-  const [skillErrors, setSkillErrors] = useState({});
-  const [projects, setProjects] = useState(() =>
-    studentProjectsData.map((project) => ({
-      ...project,
-      technologyStack: [...project.technologyStack],
-    })),
-  );
-  const [projectDraft, setProjectDraft] = useState(emptyProjectDraft);
-  const [projectErrors, setProjectErrors] = useState({});
-  const [editingProjectId, setEditingProjectId] = useState(null);
+  const [skillsDraft, setSkillsDraft] = useState([]);
+  const [newSkill, setNewSkill] = useState("");
+  const [skillError, setSkillError] = useState("");
+  const [savingSkills, setSavingSkills] = useState(false);
+
+  // Project submission form
   const [isProjectFormOpen, setIsProjectFormOpen] = useState(false);
-  const [societies, setSocieties] = useState(() =>
-    collegeSocietyData.appliedSocieties.map((society) => ({ ...society })),
-  );
-  const [isEditingSocieties, setIsEditingSocieties] = useState(false);
-  const [societiesDraft, setSocietiesDraft] = useState([]);
-  const [performance, setPerformance] = useState({ ...performanceData });
-  const [performanceDraft, setPerformanceDraft] = useState({
-    ...performanceData,
-  });
-  const [isEditingPerformance, setIsEditingPerformance] = useState(false);
-  const [githubActivity, setGithubActivity] = useState({
-    ...githubActivityData,
-    recentProjects: githubActivityData.recentProjects.map((project) => ({
-      ...project,
-    })),
-    recentActivity: githubActivityData.recentActivity.map((activity) => ({
-      ...activity,
-    })),
-    contributionActivity: [...githubActivityData.contributionActivity],
-  });
-  const [githubDraft, setGithubDraft] = useState({ ...githubActivityData });
+  const [projectDraft, setProjectDraft] = useState(emptySubmissionDraft);
+  const [projectErrors, setProjectErrors] = useState({});
+  const [savingProject, setSavingProject] = useState(false);
+
+  // GitHub editing + live public GitHub data
   const [isEditingGithub, setIsEditingGithub] = useState(false);
-  const [documents, setDocuments] = useState(() =>
-    profileDocumentsData.map((document) => ({ ...document })),
-  );
-  const [previewDocument, setPreviewDocument] = useState(null);
-  const [additionalProfile, setAdditionalProfile] = useState({
-    ...additionalProfileData,
-    interests: [...additionalProfileData.interests],
-    languages: [...additionalProfileData.languages],
+  const [githubDraft, setGithubDraft] = useState({
+    githubUsername: "",
+    githubUrl: "",
   });
-  const [additionalDraft, setAdditionalDraft] = useState({
-    ...additionalProfileData,
-    interests: additionalProfileData.interests.join(", "),
-    languages: additionalProfileData.languages.join(", "),
+  const [githubErrors, setGithubErrors] = useState({});
+  const [savingGithub, setSavingGithub] = useState(false);
+  const [githubLive, setGithubLive] = useState({
+    username: "",
+    status: "idle",
+    profile: null,
+    repos: [],
+    events: [],
+    error: "",
   });
-  const [isEditingAdditional, setIsEditingAdditional] = useState(false);
-  const [lastUpdated, setLastUpdated] = useState(profileSummaryData.lastUpdated);
 
   const closeMenu = () => setIsMenuOpen(false);
 
+  const syncUserToState = useCallback((nextUser) => {
+    setUser(nextUser);
+    setInformationDraft({
+      fullName: nextUser.fullName || "",
+      phone: nextUser.phone || "",
+      bio: nextUser.bio || "",
+    });
+    setAcademicDraft({
+      domain: nextUser.domain || "",
+      branch: nextUser.branch || "",
+      section: nextUser.section || "",
+      rollNo: nextUser.rollNo || "",
+      year: nextUser.year || "",
+    });
+    setSkillsDraft(Array.isArray(nextUser.skills) ? [...nextUser.skills] : []);
+    setGithubDraft({
+      githubUsername: nextUser.githubUsername || "",
+      githubUrl: nextUser.githubUrl || "",
+    });
+    try {
+      const saved = JSON.parse(localStorage.getItem("user") || "{}");
+      localStorage.setItem("user", JSON.stringify({ ...saved, ...nextUser }));
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
+
+  const fetchAllProfileData = useCallback(async () => {
+    const profileRes = await apiRequest("/api/profile/me");
+    const [
+      overviewRes,
+      applicationRes,
+      tasksRes,
+      examsRes,
+      perfHistoryRes,
+      attendanceRes,
+    ] = await Promise.allSettled([
+      apiRequest("/api/student/overview"),
+      apiRequest("/api/application/my-status"),
+      apiRequest("/api/tasks/my-tasks"),
+      apiRequest("/api/student/exams"),
+      apiRequest("/api/student/performance/history"),
+      apiRequest("/api/attendance/me"),
+    ]);
+
+    return {
+      user: profileRes.user,
+      overview: overviewRes.status === "fulfilled" ? overviewRes.value : null,
+      application:
+        applicationRes.status === "fulfilled" ? applicationRes.value : null,
+      tasks: tasksRes.status === "fulfilled" ? tasksRes.value : null,
+      exams: examsRes.status === "fulfilled" ? examsRes.value : null,
+      perfHistory:
+        perfHistoryRes.status === "fulfilled" ? perfHistoryRes.value : null,
+      attendance:
+        attendanceRes.status === "fulfilled" ? attendanceRes.value : null,
+    };
+  }, []);
+
+  const applyFetchedProfile = useCallback(
+    (payload) => {
+      syncUserToState(payload.user);
+      if (payload.overview) {
+        setOverview(payload.overview);
+      }
+      if (payload.application) {
+        setApplicationState({
+          hasApplied: Boolean(payload.application.hasApplied),
+          stage: payload.application.stage || "NOT_APPLIED",
+          application: payload.application.application || null,
+        });
+      }
+      if (payload.tasks) {
+        setTasksState({
+          tasks: payload.tasks.tasks || [],
+          totalTasks: payload.tasks.totalTasks || 0,
+          completedCount: payload.tasks.completedCount || 0,
+          avgScore: payload.tasks.avgScore || 0,
+        });
+      }
+      if (payload.exams) {
+        setExams(payload.exams.data || []);
+      }
+      if (payload.perfHistory) {
+        setPerformanceHistory(payload.perfHistory.data || []);
+      }
+      if (payload.attendance) {
+        setAttendanceStats(payload.attendance.stats || null);
+      }
+    },
+    [syncUserToState],
+  );
+
+  const loadProfile = useCallback(async () => {
+    setProfileLoading(true);
+    setProfileError("");
+    try {
+      const payload = await fetchAllProfileData();
+      applyFetchedProfile(payload);
+    } catch (error) {
+      if (error.status === 401) {
+        navigate("/login", { replace: true });
+        return;
+      }
+      setProfileError(error.message || "Unable to load student profile.");
+    } finally {
+      setProfileLoading(false);
+    }
+  }, [applyFetchedProfile, fetchAllProfileData, navigate]);
+
   useEffect(() => {
     let active = true;
-    apiRequest("/api/profile/me")
-      .then((data) => {
-        if (!active) return;
-        const user = data.user || {};
-
-        const loadedPersonal = {
-          ...personalInformationData,
-          fullName: user.fullName || personalInformationData.fullName,
-          collegeEmail: user.email || personalInformationData.collegeEmail,
-          phoneNumber: user.phone || personalInformationData.phoneNumber,
-          address: user.address || personalInformationData.address,
-        };
-        setPersonalInformation(loadedPersonal);
-        setInformationDraft(loadedPersonal);
-
-        const loadedAcademic = {
-          ...academicInformationData,
-          universityRollNumber: user.rollNo || academicInformationData.universityRollNumber,
-          studentId: user.studentNumber || academicInformationData.studentId,
-          branch: user.branch || academicInformationData.branch,
-          academicYear: user.year || academicInformationData.academicYear,
-        };
-        setAcademicInformation(loadedAcademic);
-        setAcademicInformationDraft(loadedAcademic);
-
-        if (Array.isArray(user.skills)) {
-          setTechnicalSkills((current) => current.map((category, index) =>
-            index === 0
-              ? {
-                  ...category,
-                  skills: user.skills.map((name) => ({ name, proficiency: 75 })),
-                }
-              : category
-          ));
-          setTechnicalSkillsDraft((current) => current.map((category, index) =>
-            index === 0
-              ? {
-                  ...category,
-                  skills: user.skills.map((name) => ({ name, proficiency: 75 })),
-                }
-              : category
-          ));
-        }
-
-        setGithubActivity((current) => ({
-          ...current,
-          profileUrl: user.githubUrl || current.profileUrl,
-          username: user.githubUsername || current.username,
-        }));
-        setGithubDraft((current) => ({
-          ...current,
-          profileUrl: user.githubUrl || current.profileUrl,
-          username: user.githubUsername || current.username,
-        }));
+    fetchAllProfileData()
+      .then((payload) => {
+        if (active) applyFetchedProfile(payload);
       })
       .catch((error) => {
-        if (active) setProfileError(error.message);
+        if (!active) return;
+        if (error.status === 401) {
+          navigate("/login", { replace: true });
+          return;
+        }
+        setProfileError(error.message || "Unable to load student profile.");
       })
       .finally(() => {
         if (active) setProfileLoading(false);
@@ -467,25 +380,108 @@ const StudentProfile = () => {
     return () => {
       active = false;
     };
-  }, []);
+  }, [applyFetchedProfile, fetchAllProfileData, navigate]);
+
+  const resolvedGithubUsername = useMemo(
+    () =>
+      extractGithubUsername(
+        user?.githubUsername,
+        user?.githubUrl,
+        applicationState.application?.githubUrl,
+      ),
+    [
+      user?.githubUsername,
+      user?.githubUrl,
+      applicationState.application?.githubUrl,
+    ],
+  );
+
+  useEffect(() => {
+    if (!resolvedGithubUsername) return undefined;
+
+    let active = true;
+    const controller = new AbortController();
+
+    Promise.all([
+      fetch(
+        `https://api.github.com/users/${encodeURIComponent(resolvedGithubUsername)}`,
+        { signal: controller.signal },
+      ),
+      fetch(
+        `https://api.github.com/users/${encodeURIComponent(resolvedGithubUsername)}/repos?sort=updated&per_page=6`,
+        { signal: controller.signal },
+      ),
+      fetch(
+        `https://api.github.com/users/${encodeURIComponent(resolvedGithubUsername)}/events/public?per_page=6`,
+        { signal: controller.signal },
+      ),
+    ])
+      .then(async ([userRes, reposRes, eventsRes]) => {
+        if (!active) return;
+        if (!userRes.ok) {
+          throw new Error(
+            userRes.status === 404
+              ? `GitHub user "@${resolvedGithubUsername}" was not found.`
+              : "GitHub public API rate limit reached or unavailable.",
+          );
+        }
+        const [ghProfile, ghRepos, ghEvents] = await Promise.all([
+          userRes.json(),
+          reposRes.ok ? reposRes.json() : [],
+          eventsRes.ok ? eventsRes.json() : [],
+        ]);
+        if (!active) return;
+        setGithubLive({
+          username: resolvedGithubUsername,
+          status: "loaded",
+          profile: ghProfile,
+          repos: Array.isArray(ghRepos) ? ghRepos : [],
+          events: Array.isArray(ghEvents) ? ghEvents : [],
+          error: "",
+        });
+      })
+      .catch((err) => {
+        if (!active || err.name === "AbortError") return;
+        setGithubLive({
+          username: resolvedGithubUsername,
+          status: "error",
+          profile: null,
+          repos: [],
+          events: [],
+          error: err.message || "Unable to fetch live GitHub activity.",
+        });
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [resolvedGithubUsername]);
 
   const startEditingInformation = () => {
-    setInformationDraft({ ...personalInformation });
+    setInformationDraft({
+      fullName: user?.fullName || "",
+      phone: user?.phone || "",
+      bio: user?.bio || "",
+    });
     setInformationErrors({});
     setIsEditingInformation(true);
   };
 
+  const handleHeroEditClick = () => {
+    startEditingInformation();
+    personalSectionRef.current?.scrollIntoView({ behavior: "smooth" });
+  };
+
   const handleInformationChange = (event) => {
     const { name, value } = event.target;
-    setInformationDraft((currentDraft) => ({
-      ...currentDraft,
-      [name]: value,
-    }));
-    setInformationErrors((currentErrors) => {
-      if (!currentErrors[name]) return currentErrors;
-      const nextErrors = { ...currentErrors };
-      delete nextErrors[name];
-      return nextErrors;
+    setInformationDraft((current) => ({ ...current, [name]: value }));
+    setInformationErrors((current) => {
+      if (!current[name] && !current.form) return current;
+      const next = { ...current };
+      delete next[name];
+      delete next.form;
+      return next;
     });
   };
 
@@ -496,453 +492,477 @@ const StudentProfile = () => {
       setInformationErrors(errors);
       return;
     }
+
+    setSavingPersonal(true);
+    setProfileNotice("");
     try {
       const data = await apiRequest("/api/profile/me", {
         method: "PUT",
         body: {
-          fullName: informationDraft.fullName,
-          phone: informationDraft.phoneNumber.replace(/\D/g, ""),
-          bio: informationDraft.address,
+          fullName: informationDraft.fullName.trim(),
+          phone: informationDraft.phone.replace(/\s+/g, ""),
+          bio: informationDraft.bio.trim(),
         },
       });
-      const user = data.user || {};
-      const saved = {
-        ...informationDraft,
-        fullName: user.fullName || informationDraft.fullName,
-        phoneNumber: user.phone || informationDraft.phoneNumber,
-      };
-      setPersonalInformation(saved);
-      setInformationDraft(saved);
-      setInformationErrors({});
+      syncUserToState(data.user);
       setIsEditingInformation(false);
-      setLastUpdated("Today");
+      setInformationErrors({});
+      setProfileNotice(data.message || "Personal information updated.");
     } catch (error) {
       setInformationErrors({ form: error.message });
+    } finally {
+      setSavingPersonal(false);
     }
   };
 
   const cancelPersonalInformationEdit = () => {
-    setInformationDraft({ ...personalInformation });
+    setInformationDraft({
+      fullName: user?.fullName || "",
+      phone: user?.phone || "",
+      bio: user?.bio || "",
+    });
     setInformationErrors({});
     setIsEditingInformation(false);
   };
 
-  const startEditingAcademicInformation = () => {
-    setAcademicInformationDraft({ ...academicInformation });
-    setIsEditingAcademicInformation(true);
+  const startEditingAcademic = () => {
+    setAcademicDraft({
+      domain: user?.domain || "",
+      branch: user?.branch || "",
+      section: user?.section || "",
+      rollNo: user?.rollNo || "",
+      year: user?.year || "",
+    });
+    setAcademicErrors({});
+    setIsEditingAcademic(true);
   };
 
-  const handleAcademicInformationChange = (event) => {
+  const handleAcademicChange = (event) => {
     const { name, value } = event.target;
-    setAcademicInformationDraft((currentDraft) => ({
-      ...currentDraft,
-      [name]: value,
-    }));
+    setAcademicDraft((current) => ({ ...current, [name]: value }));
+    setAcademicErrors((current) => {
+      if (!current[name] && !current.form) return current;
+      const next = { ...current };
+      delete next[name];
+      delete next.form;
+      return next;
+    });
   };
 
   const saveAcademicInformation = async (event) => {
     event.preventDefault();
+    const errors = validateAcademicInformation(academicDraft);
+    if (Object.keys(errors).length > 0) {
+      setAcademicErrors(errors);
+      return;
+    }
+
+    setSavingAcademic(true);
+    setProfileNotice("");
     try {
       const data = await apiRequest("/api/profile/me", {
         method: "PUT",
         body: {
-          branch: academicInformationDraft.branch,
-          rollNo: academicInformationDraft.universityRollNumber,
-          year: academicInformationDraft.academicYear,
+          domain: academicDraft.domain.trim(),
+          branch: academicDraft.branch.trim(),
+          section: academicDraft.section.trim(),
+          rollNo: academicDraft.rollNo.trim(),
+          year: academicDraft.year.trim(),
         },
       });
-      const user = data.user || {};
-      const saved = {
-        ...academicInformationDraft,
-        branch: user.branch || academicInformationDraft.branch,
-        universityRollNumber: user.rollNo || academicInformationDraft.universityRollNumber,
-        studentId: user.studentNumber || academicInformationDraft.studentId,
-        academicYear: user.year || academicInformationDraft.academicYear,
-      };
-      setAcademicInformation(saved);
-      setAcademicInformationDraft(saved);
-      setIsEditingAcademicInformation(false);
-      setLastUpdated("Today");
+      syncUserToState(data.user);
+      setIsEditingAcademic(false);
+      setAcademicErrors({});
+      setProfileNotice(data.message || "Academic information updated.");
+      // Reload domain-dependent tasks & overview if domain changed
+      if (data.user?.domain !== user?.domain) {
+        loadProfile();
+      }
     } catch (error) {
-      setProfileError(error.message);
+      setAcademicErrors({ form: error.message });
+    } finally {
+      setSavingAcademic(false);
     }
   };
 
-  const cancelAcademicInformationEdit = () => {
-    setAcademicInformationDraft({ ...academicInformation });
-    setIsEditingAcademicInformation(false);
+  const cancelAcademicEdit = () => {
+    setAcademicDraft({
+      domain: user?.domain || "",
+      branch: user?.branch || "",
+      section: user?.section || "",
+      rollNo: user?.rollNo || "",
+      year: user?.year || "",
+    });
+    setAcademicErrors({});
+    setIsEditingAcademic(false);
   };
 
   const startEditingSkills = () => {
-    setTechnicalSkillsDraft(cloneTechnicalSkills(technicalSkills));
-    setNewSkills({});
-    setSkillErrors({});
+    setSkillsDraft(Array.isArray(user?.skills) ? [...user.skills] : []);
+    setNewSkill("");
+    setSkillError("");
     setIsEditingSkills(true);
   };
 
-  const handleNewSkillChange = (categoryId, value) => {
-    setNewSkills((currentSkills) => ({
-      ...currentSkills,
-      [categoryId]: value,
-    }));
-    setSkillErrors((currentErrors) => ({
-      ...currentErrors,
-      [categoryId]: "",
-    }));
-  };
-
-  const addSkill = (categoryId) => {
-    const name = (newSkills[categoryId] || "").trim();
-    if (!name) return;
-
-    const category = technicalSkillsDraft.find(
-      (item) => item.id === categoryId,
-    );
+  const addSkill = () => {
+    const trimmed = newSkill.trim();
+    if (!trimmed) return;
     if (
-      category.skills.some(
-        (skill) => skill.name.toLowerCase() === name.toLowerCase(),
-      )
+      skillsDraft.some((item) => item.toLowerCase() === trimmed.toLowerCase())
     ) {
-      setSkillErrors((currentErrors) => ({
-        ...currentErrors,
-        [categoryId]: "This skill is already in the category.",
-      }));
+      setSkillError("This skill is already in your profile.");
       return;
     }
-
-    setTechnicalSkillsDraft((currentCategories) =>
-      currentCategories.map((item) =>
-        item.id === categoryId
-          ? {
-              ...item,
-              skills: [...item.skills, { name, proficiency: 70 }],
-            }
-          : item,
-      ),
-    );
-    setNewSkills((currentSkills) => ({ ...currentSkills, [categoryId]: "" }));
-    setSkillErrors((currentErrors) => ({
-      ...currentErrors,
-      [categoryId]: "",
-    }));
+    setSkillsDraft((current) => [...current, trimmed]);
+    setNewSkill("");
+    setSkillError("");
   };
 
-  const removeSkill = (categoryId, skillName) => {
-    setTechnicalSkillsDraft((currentCategories) =>
-      currentCategories.map((item) =>
-        item.id === categoryId
-          ? {
-              ...item,
-              skills: item.skills.filter((skill) => skill.name !== skillName),
-            }
-          : item,
-      ),
-    );
+  const removeSkill = (skillName) => {
+    setSkillsDraft((current) => current.filter((item) => item !== skillName));
   };
 
-  const saveTechnicalSkills = async (event) => {
+  const saveSkills = async (event) => {
     event.preventDefault();
-    const skills = technicalSkillsDraft
-      .flatMap((category) => category.skills.map((skill) => skill.name.trim()))
-      .filter(Boolean);
+    setSavingSkills(true);
+    setSkillError("");
+    setProfileNotice("");
     try {
-      await apiRequest("/api/profile/me", {
+      const data = await apiRequest("/api/profile/me", {
         method: "PUT",
-        body: { skills },
+        body: {
+          skills: skillsDraft.map((item) => item.trim()).filter(Boolean),
+        },
       });
-      setTechnicalSkills(cloneTechnicalSkills(technicalSkillsDraft));
-      setNewSkills({});
-      setSkillErrors({});
+      syncUserToState(data.user);
       setIsEditingSkills(false);
-      setLastUpdated("Today");
+      setNewSkill("");
+      setProfileNotice(data.message || "Technical skills updated.");
     } catch (error) {
-      setSkillErrors({ form: error.message });
+      setSkillError(error.message);
+    } finally {
+      setSavingSkills(false);
     }
   };
 
-  const cancelTechnicalSkillsEdit = () => {
-    setTechnicalSkillsDraft(cloneTechnicalSkills(technicalSkills));
-    setNewSkills({});
-    setSkillErrors({});
+  const cancelSkillsEdit = () => {
+    setSkillsDraft(Array.isArray(user?.skills) ? [...user.skills] : []);
+    setNewSkill("");
+    setSkillError("");
     setIsEditingSkills(false);
   };
 
-  const openNewProjectForm = () => {
-    setProjectDraft({ ...emptyProjectDraft });
+  const openProjectSubmissionForm = (task = null) => {
+    if (task) {
+      setProjectDraft({
+        taskId: task._id,
+        repoUrl: task.mySubmission?.repoUrl || "",
+        liveUrl: task.mySubmission?.liveUrl || "",
+        notes: task.mySubmission?.notes || "",
+      });
+    } else {
+      const defaultTask =
+        tasksState.tasks.find((item) => !item.mySubmission) ||
+        tasksState.tasks[0];
+      setProjectDraft({
+        taskId: defaultTask?._id || "",
+        repoUrl: defaultTask?.mySubmission?.repoUrl || "",
+        liveUrl: defaultTask?.mySubmission?.liveUrl || "",
+        notes: defaultTask?.mySubmission?.notes || "",
+      });
+    }
     setProjectErrors({});
-    setEditingProjectId(null);
     setIsProjectFormOpen(true);
   };
 
-  const openEditProjectForm = (project) => {
-    setProjectDraft({
-      ...project,
-      technologyStack: project.technologyStack.join(", "),
-    });
-    setProjectErrors({});
-    setEditingProjectId(project.id);
-    setIsProjectFormOpen(true);
-  };
-
-  const handleProjectChange = (event) => {
+  const handleProjectFieldChange = (event) => {
     const { name, value } = event.target;
-    setProjectDraft((currentDraft) => ({
-      ...currentDraft,
-      [name]: value,
-    }));
-    setProjectErrors((currentErrors) => {
-      if (!currentErrors[name]) return currentErrors;
-      const nextErrors = { ...currentErrors };
-      delete nextErrors[name];
-      return nextErrors;
+    if (name === "taskId") {
+      const selectedTask = tasksState.tasks.find((t) => t._id === value);
+      setProjectDraft({
+        taskId: value,
+        repoUrl: selectedTask?.mySubmission?.repoUrl || "",
+        liveUrl: selectedTask?.mySubmission?.liveUrl || "",
+        notes: selectedTask?.mySubmission?.notes || "",
+      });
+    } else {
+      setProjectDraft((current) => ({ ...current, [name]: value }));
+    }
+    setProjectErrors((current) => {
+      if (!current[name] && !current.form) return current;
+      const next = { ...current };
+      delete next[name];
+      delete next.form;
+      return next;
     });
   };
 
-  const saveProject = (event) => {
+  const submitProject = async (event) => {
     event.preventDefault();
-    const errors = validateProject(projectDraft);
+    const errors = validateProjectSubmission(projectDraft);
     if (Object.keys(errors).length > 0) {
       setProjectErrors(errors);
       return;
     }
 
-    const savedProject = {
-      ...projectDraft,
-      id: editingProjectId || `project-${Date.now()}`,
-      name: projectDraft.name.trim(),
-      description: projectDraft.description.trim(),
-      technologyStack: projectDraft.technologyStack
-        .split(",")
-        .map((technology) => technology.trim())
-        .filter(Boolean),
-      githubUrl: projectDraft.githubUrl.trim(),
-      liveDemoUrl: projectDraft.liveDemoUrl.trim(),
-    };
-
-    setProjects((currentProjects) =>
-      editingProjectId
-        ? currentProjects.map((project) =>
-            project.id === editingProjectId ? savedProject : project,
-          )
-        : [...currentProjects, savedProject],
-    );
-    setIsProjectFormOpen(false);
-    setEditingProjectId(null);
-    setProjectDraft({ ...emptyProjectDraft });
-    setProjectErrors({});
-  };
-
-  const cancelProjectForm = () => {
-    setIsProjectFormOpen(false);
-    setEditingProjectId(null);
-    setProjectDraft({ ...emptyProjectDraft });
-    setProjectErrors({});
-  };
-
-  const deleteProject = (projectId) => {
-    setProjects((currentProjects) =>
-      currentProjects.filter((project) => project.id !== projectId),
-    );
-    if (editingProjectId === projectId) cancelProjectForm();
-  };
-
-  const startEditingSocieties = () => {
-    setSocietiesDraft(societies.map((society) => ({ ...society })));
-    setIsEditingSocieties(true);
-  };
-
-  const updateSocietyDraft = (societyId, field, value) => {
-    setSocietiesDraft((currentSocieties) =>
-      currentSocieties.map((society) =>
-        society.id === societyId ? { ...society, [field]: value } : society,
-      ),
-    );
-  };
-
-  const addSociety = () => {
-    setSocietiesDraft((currentSocieties) => [
-      ...currentSocieties,
-      {
-        id: `society-${Date.now()}`,
-        name: "",
-        role: "Applicant",
-        applicationStatus: "Applied",
-        recruitmentProgress: "Application submitted",
-        examStatus: "Pending",
-        interviewStatus: "Pending",
-        probationStatus: "Not Started",
-      },
-    ]);
-  };
-
-  const saveSocieties = (event) => {
-    event.preventDefault();
-    const savedSocieties = societiesDraft
-      .filter((society) => society.name.trim())
-      .map((society) => ({ ...society, name: society.name.trim() }));
-    setSocieties(savedSocieties);
-    setIsEditingSocieties(false);
-    setLastUpdated("Today");
-  };
-
-  const cancelSocietyEdit = () => {
-    setSocietiesDraft(societies.map((society) => ({ ...society })));
-    setIsEditingSocieties(false);
-  };
-
-  const startEditingPerformance = () => {
-    setPerformanceDraft({ ...performance });
-    setIsEditingPerformance(true);
-  };
-
-  const handlePerformanceChange = (event) => {
-    const { name, value } = event.target;
-    setPerformanceDraft((currentDraft) => ({
-      ...currentDraft,
-      [name]: name === "mentorFeedback" ? value : Number(value),
-    }));
-  };
-
-  const savePerformance = (event) => {
-    event.preventDefault();
-    setPerformance({ ...performanceDraft });
-    setIsEditingPerformance(false);
-    setLastUpdated("Today");
-  };
-
-  const cancelPerformanceEdit = () => {
-    setPerformanceDraft({ ...performance });
-    setIsEditingPerformance(false);
+    setSavingProject(true);
+    setProfileNotice("");
+    try {
+      const response = await apiRequest(
+        `/api/tasks/${projectDraft.taskId}/submit`,
+        {
+          method: "POST",
+          body: {
+            repoUrl: projectDraft.repoUrl.trim(),
+            liveUrl: projectDraft.liveUrl.trim(),
+            notes: projectDraft.notes.trim(),
+          },
+        },
+      );
+      const updatedTasks = tasksState.tasks.map((task) =>
+        task._id === projectDraft.taskId
+          ? { ...task, mySubmission: response.submission }
+          : task,
+      );
+      setTasksState((current) => ({
+        ...current,
+        tasks: updatedTasks,
+        completedCount: updatedTasks.filter((t) => Boolean(t.mySubmission))
+          .length,
+      }));
+      setIsProjectFormOpen(false);
+      setProjectDraft(emptySubmissionDraft);
+      setProjectErrors({});
+      setProfileNotice(response.message || "Project submission saved.");
+    } catch (error) {
+      setProjectErrors({ form: error.message });
+    } finally {
+      setSavingProject(false);
+    }
   };
 
   const startEditingGithub = () => {
-    setGithubDraft({ ...githubActivity });
+    setGithubDraft({
+      githubUsername: user?.githubUsername || "",
+      githubUrl: user?.githubUrl || "",
+    });
+    setGithubErrors({});
     setIsEditingGithub(true);
   };
 
   const handleGithubChange = (event) => {
     const { name, value } = event.target;
-    setGithubDraft((currentDraft) => ({
-      ...currentDraft,
-      [name]: ["repositoryCount", "contributionsThisYear", "commitsThisMonth"].includes(name)
-        ? Number(value)
-        : value,
-    }));
+    setGithubDraft((current) => ({ ...current, [name]: value }));
+    setGithubErrors((current) => {
+      if (!current[name] && !current.form) return current;
+      const next = { ...current };
+      delete next[name];
+      delete next.form;
+      return next;
+    });
   };
 
   const saveGithub = async (event) => {
     event.preventDefault();
-    try {
-      const profileUrl = new URL(githubDraft.profileUrl);
-      if (!["http:", "https:"].includes(profileUrl.protocol)) return;
-    } catch {
+    const errors = {};
+    if (!isValidHttpUrl(githubDraft.githubUrl, { allowEmpty: true })) {
+      errors.githubUrl = "Please enter a valid HTTP or HTTPS GitHub URL.";
+    }
+    if (Object.keys(errors).length > 0) {
+      setGithubErrors(errors);
       return;
     }
+
+    setSavingGithub(true);
+    setProfileNotice("");
     try {
+      const cleanUsername = githubDraft.githubUsername
+        .trim()
+        .replace(/^@/, "");
+      const cleanUrl = githubDraft.githubUrl.trim();
       const data = await apiRequest("/api/profile/me", {
         method: "PUT",
         body: {
-          githubUsername: githubDraft.username,
-          githubUrl: githubDraft.profileUrl,
+          githubUsername: cleanUsername,
+          githubUrl: cleanUrl,
         },
       });
-      const user = data.user || {};
-      const saved = {
-        ...githubDraft,
-        username: user.githubUsername || githubDraft.username,
-        profileUrl: user.githubUrl || githubDraft.profileUrl,
-      };
-      setGithubActivity({ ...githubActivity, ...saved });
-      setGithubDraft(saved);
+      syncUserToState(data.user);
       setIsEditingGithub(false);
-      setLastUpdated("Today");
+      setGithubErrors({});
+      setProfileNotice(data.message || "GitHub profile updated.");
     } catch (error) {
-      setProfileError(error.message);
+      setGithubErrors({ form: error.message });
+    } finally {
+      setSavingGithub(false);
     }
   };
 
   const cancelGithubEdit = () => {
-    setGithubDraft({ ...githubActivity });
+    setGithubDraft({
+      githubUsername: user?.githubUsername || "",
+      githubUrl: user?.githubUrl || "",
+    });
+    setGithubErrors({});
     setIsEditingGithub(false);
-  };
-
-  const uploadDocument = (documentId, file) => {
-    if (!file) return;
-    setDocuments((currentDocuments) =>
-      currentDocuments.map((document) =>
-        document.id === documentId
-          ? {
-              ...document,
-              fileName: file.name,
-              verificationStatus: "Pending",
-              updated: "Uploaded just now",
-            }
-          : document,
-      ),
-    );
-    setLastUpdated("Today");
-  };
-
-  const startEditingAdditional = () => {
-    setAdditionalDraft({
-      ...additionalProfile,
-      interests: additionalProfile.interests.join(", "),
-      languages: additionalProfile.languages.join(", "),
-    });
-    setIsEditingAdditional(true);
-  };
-
-  const handleAdditionalChange = (event) => {
-    const { name, value } = event.target;
-    setAdditionalDraft((currentDraft) => ({
-      ...currentDraft,
-      [name]: value,
-    }));
-  };
-
-  const saveAdditionalProfile = (event) => {
-    event.preventDefault();
-    setAdditionalProfile({
-      ...additionalDraft,
-      interests: additionalDraft.interests
-        .split(",")
-        .map((item) => item.trim())
-        .filter(Boolean),
-      languages: additionalDraft.languages
-        .split(",")
-        .map((item) => item.trim())
-        .filter(Boolean),
-    });
-    setIsEditingAdditional(false);
-    setLastUpdated("Today");
-  };
-
-  const cancelAdditionalEdit = () => {
-    setAdditionalDraft({
-      ...additionalProfile,
-      interests: additionalProfile.interests.join(", "),
-      languages: additionalProfile.languages.join(", "),
-    });
-    setIsEditingAdditional(false);
   };
 
   if (profileLoading) return <LoadingPage />;
 
-  const formatDateOfBirth = (dateOfBirth) => {
-    if (!dateOfBirth) return "Not provided";
+  if (!user && profileError) {
+    return (
+      <main className="student-profile-page">
+        <section className="profile-information" role="alert">
+          <div className="profile-information-heading">
+            <div>
+              <p className="profile-information-eyebrow">Student Profile</p>
+              <h2>Unable to load your profile</h2>
+            </div>
+            <div className="profile-information-actions">
+              <button
+                className="profile-information-action"
+                type="button"
+                onClick={loadProfile}
+              >
+                Retry
+              </button>
+              <a
+                className="profile-information-action is-secondary"
+                href="/login"
+              >
+                Sign In
+              </a>
+            </div>
+          </div>
+          <p className="profile-information-error">{profileError}</p>
+        </section>
+      </main>
+    );
+  }
 
-    return new Date(`${dateOfBirth}T00:00:00`).toLocaleDateString("en-IN", {
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    });
-  };
+  const avatarInitial = (user?.fullName || "S").charAt(0).toUpperCase();
+  const application = applicationState.application;
+  const applicationStageLabel = formatEnumLabel(
+    application?.stage || overview?.kpis?.applicationStage || "NOT_APPLIED",
+  );
+  const probationStatusLabel = formatEnumLabel(
+    user?.probationStatus || overview?.kpis?.probationStatus || "APPLICANT",
+  );
+
+  const completion = computeProfileCompletion(user, application);
+  const completionHeading =
+    completion.percentage === 100
+      ? "Profile complete"
+      : completion.percentage >= 70
+        ? "Almost there"
+        : "Complete your profile";
+
+  const domainOptions = DOMAIN_OPTIONS.includes(user?.domain)
+    ? DOMAIN_OPTIONS
+    : user?.domain
+      ? [user.domain, ...DOMAIN_OPTIONS]
+      : DOMAIN_OPTIONS;
+
+  const yearOptions = YEAR_OPTIONS.includes(user?.year)
+    ? YEAR_OPTIONS
+    : user?.year
+      ? [user.year, ...YEAR_OPTIONS]
+      : YEAR_OPTIONS;
+
+  const submittedProjects = tasksState.tasks.filter((t) =>
+    Boolean(t.mySubmission),
+  );
+
+  // Derived performance metrics from real backend endpoints
+  const latestPrediction = performanceHistory[0] || null;
+  const kpis = overview?.kpis || {};
+  const taskCompletionPct = kpis.totalTasks
+    ? Math.round((kpis.completedTasks / kpis.totalTasks) * 100)
+    : tasksState.totalTasks
+      ? Math.round((tasksState.completedCount / tasksState.totalTasks) * 100)
+      : 0;
+  const attendancePct =
+    attendanceStats?.percentage ?? kpis.attendancePercentage ?? null;
+  const interviewScore =
+    application?.interview?.resultPublished &&
+    typeof application?.interview?.score === "number"
+      ? application.interview.score
+      : kpis.interviewScore ?? null;
+  const overallPerformanceScore =
+    latestPrediction?.predictedPerformanceScore ??
+    kpis.averageTaskScore ??
+    interviewScore ??
+    null;
+
+  const performanceBars = [
+    {
+      key: "averageTaskScore",
+      label: "Average task score",
+      value: kpis.averageTaskScore,
+    },
+    {
+      key: "taskCompletion",
+      label: "Task completion",
+      value: tasksState.totalTasks > 0 || kpis.totalTasks > 0 ? taskCompletionPct : null,
+    },
+    {
+      key: "attendance",
+      label: "Attendance",
+      value: attendancePct,
+    },
+    {
+      key: "interviewScore",
+      label: "Interview score",
+      value: interviewScore,
+    },
+  ];
+
+  const latestGradedFeedback = (overview?.recentSubmissions || []).find(
+    (s) => s.mentorFeedback,
+  );
+  const mentorFeedbackText =
+    (application?.interview?.resultPublished && application?.interview?.feedback) ||
+    latestGradedFeedback?.mentorFeedback ||
+    "No mentor feedback has been published yet.";
+
+  const interviewDetails = application?.interview || null;
+  const interviewStatusLabel = !application
+    ? "Not Applied"
+    : interviewDetails?.resultPublished
+      ? formatEnumLabel(interviewDetails.decision || "Result Published")
+      : interviewDetails?.interviewConducted
+        ? "Conducted"
+        : interviewDetails?.scheduledAt
+          ? "Scheduled"
+          : "Pending";
+
+  const latestExam = exams[0] || null;
+  const examStatusLabel = !latestExam
+    ? "No exam assigned"
+    : `${latestExam.exam?.name || "Assessment"} · ${formatEnumLabel(
+        latestExam.participationStatus || latestExam.invitationStatus,
+      )}`;
+
+  const githubProfileLink =
+    user?.githubUrl ||
+    (resolvedGithubUsername
+      ? `https://github.com/${resolvedGithubUsername}`
+      : "");
+
+  const effectiveGithubLive = !resolvedGithubUsername
+    ? { status: "idle", profile: null, repos: [], events: [], error: "" }
+    : githubLive.username !== resolvedGithubUsername
+      ? { status: "loading", profile: null, repos: [], events: [], error: "" }
+      : githubLive;
 
   return (
     <main className="student-profile-page">
-      {profileError ? <p role="alert">{profileError}</p> : null}
       <header className="profile-navbar">
-        <a className="profile-brand" href="/student/dashboard" aria-label="SocietySelect AI home">
+        <a
+          className="profile-brand"
+          href="/student/dashboard"
+          aria-label="SocietySelect AI home"
+        >
           <img src="/logo.jpeg" alt="Socia" />
         </a>
 
@@ -951,7 +971,11 @@ const StudentProfile = () => {
           className={`profile-nav${isMenuOpen ? " is-open" : ""}`}
           aria-label="Main navigation"
         >
-          <a className="profile-nav-link" href="/student/dashboard" onClick={closeMenu}>
+          <a
+            className="profile-nav-link"
+            href="/student/dashboard"
+            onClick={closeMenu}
+          >
             Dashboard
           </a>
           <a
@@ -962,16 +986,28 @@ const StudentProfile = () => {
           >
             Profile
           </a>
-          <a className="profile-nav-link" href="/student/performance" onClick={closeMenu}>
-            Performance
+          <a
+            className="profile-nav-link"
+            href="/student/tasks"
+            onClick={closeMenu}
+          >
+            Tasks
           </a>
-          <a className="profile-nav-link" href="/student/notifications" onClick={closeMenu}>
+          <a
+            className="profile-nav-link"
+            href="/student/notifications"
+            onClick={closeMenu}
+          >
             Notifications
           </a>
         </nav>
 
-        <a className="profile-avatar" href="/student/profile" aria-label="Student profile">
-          {studentData.avatarInitial}
+        <a
+          className="profile-avatar"
+          href="/student/profile"
+          aria-label={`Student profile for ${user?.fullName || "Student"}`}
+        >
+          {avatarInitial}
         </a>
 
         <button
@@ -988,24 +1024,48 @@ const StudentProfile = () => {
         </button>
       </header>
 
+      {(profileError || profileNotice) && (
+        <div
+          className={`profile-status-banner${profileError ? " is-error" : " is-success"}`}
+          role={profileError ? "alert" : "status"}
+        >
+          <span>{profileError || profileNotice}</span>
+          <button
+            type="button"
+            className="profile-status-dismiss"
+            aria-label="Dismiss message"
+            onClick={() => {
+              setProfileError("");
+              setProfileNotice("");
+            }}
+          >
+            ×
+          </button>
+        </div>
+      )}
+
       <section className="profile-hero" aria-labelledby="profile-hero-name">
         <div className="profile-hero-heading">
           <div className="profile-hero-identity">
             <span className="profile-hero-avatar" aria-hidden="true">
-              {studentData.avatarInitial}
+              {avatarInitial}
             </span>
             <div className="profile-hero-copy">
               <p className="profile-hero-eyebrow">Student Profile</p>
-              <h1 id="profile-hero-name">{studentData.name}</h1>
+              <h1 id="profile-hero-name">{user?.fullName || "Student"}</h1>
               <div className="profile-hero-badges">
-                <span className="profile-hero-badge">{studentData.societyRole}</span>
+                <span className="profile-hero-badge">{probationStatusLabel}</span>
                 <span className="profile-hero-badge profile-hero-status">
-                  Application · {studentData.applicationStatus}
+                  Application · {applicationStageLabel}
                 </span>
               </div>
             </div>
           </div>
-          <button className="profile-edit-button" type="button">
+          <button
+            className="profile-edit-button"
+            type="button"
+            onClick={handleHeroEditClick}
+          >
             Edit Profile
           </button>
         </div>
@@ -1013,23 +1073,35 @@ const StudentProfile = () => {
         <div className="profile-hero-details">
           <div className="profile-detail">
             <span className="profile-detail-label">Student ID</span>
-            <span className="profile-detail-value">{studentData.studentId}</span>
+            <span className="profile-detail-value">
+              {user?.studentNumber || "Not set"}
+            </span>
           </div>
           <div className="profile-detail">
-            <span className="profile-detail-label">University Roll No.</span>
-            <span className="profile-detail-value">{studentData.universityRollNumber}</span>
+            <span className="profile-detail-label">Roll Number</span>
+            <span className="profile-detail-value">
+              {user?.rollNo || "Not provided"}
+            </span>
           </div>
           <div className="profile-detail">
             <span className="profile-detail-label">Branch</span>
-            <span className="profile-detail-value">{studentData.branch}</span>
+            <span className="profile-detail-value">
+              {user?.branch || "Not provided"}
+            </span>
           </div>
           <div className="profile-detail">
             <span className="profile-detail-label">Academic Year</span>
-            <span className="profile-detail-value">{studentData.academicYear}</span>
+            <span className="profile-detail-value">
+              {user?.year || "Not provided"}
+            </span>
           </div>
           <div className="profile-detail profile-detail-college">
-            <span className="profile-detail-label">College</span>
-            <span className="profile-detail-value">{studentData.college}</span>
+            <span className="profile-detail-label">Domain &amp; Section</span>
+            <span className="profile-detail-value">
+              {[user?.domain, user?.section ? `Section ${user.section}` : ""]
+                .filter(Boolean)
+                .join(" · ") || "Not provided"}
+            </span>
           </div>
         </div>
       </section>
@@ -1041,9 +1113,9 @@ const StudentProfile = () => {
         <div className="profile-completion-summary">
           <p className="profile-completion-eyebrow">Profile completion</p>
           <div className="profile-completion-heading">
-            <h2 id="profile-completion-title">Almost there</h2>
+            <h2 id="profile-completion-title">{completionHeading}</h2>
             <p className="profile-completion-percentage">
-              <span>{profileCompletionData.percentage}</span>%
+              <span>{completion.percentage}</span>%
               <span className="profile-completion-caption">complete</span>
             </p>
           </div>
@@ -1053,37 +1125,49 @@ const StudentProfile = () => {
             aria-label="Profile completion"
             aria-valuemin="0"
             aria-valuemax="100"
-            aria-valuenow={profileCompletionData.percentage}
+            aria-valuenow={completion.percentage}
             style={{
-              "--profile-completion": `${profileCompletionData.percentage}%`,
+              "--profile-completion": `${completion.percentage}%`,
             }}
           >
             <span className="profile-completion-fill" />
           </div>
           <div className="profile-completed-sections">
             <h3>Completed sections</h3>
-            <ul>
-              {profileCompletionData.completedSections.map((section) => (
-                <li key={section}>{section}</li>
-              ))}
-            </ul>
+            {completion.completedSections.length > 0 ? (
+              <ul>
+                {completion.completedSections.map((section) => (
+                  <li key={section}>{section}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="profile-information-value">No sections completed yet.</p>
+            )}
           </div>
         </div>
 
         <div className="profile-completion-next">
           <h3>Still missing</h3>
-          <ul className="profile-missing-list">
-            {profileCompletionData.missingInformation.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
+          {completion.missingInformation.length > 0 ? (
+            <ul className="profile-missing-list">
+              {completion.missingInformation.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="profile-information-value">
+              All profile sections are filled in.
+            </p>
+          )}
           <a className="profile-completion-action" href="/student/settings">
-            Complete Profile <span aria-hidden="true">→</span>
+            Account &amp; Password Settings <span aria-hidden="true">→</span>
           </a>
         </div>
       </section>
 
       <section
+        id="personal-information"
+        ref={personalSectionRef}
         className="profile-information"
         aria-labelledby="profile-information-title"
       >
@@ -1098,8 +1182,9 @@ const StudentProfile = () => {
                 <button
                   className="profile-information-action"
                   type="submit"
+                  disabled={savingPersonal}
                 >
-                  Save Changes
+                  {savingPersonal ? "Saving..." : "Save Changes"}
                 </button>
                 <button
                   className="profile-information-action is-secondary"
@@ -1120,95 +1205,121 @@ const StudentProfile = () => {
             )}
           </div>
 
-          <div className="profile-information-grid">
-            {personalInformationFields.map((field) => {
-              const value = isEditingInformation
-                ? informationDraft[field.key]
-                : personalInformation[field.key];
-              const fieldId = `personal-information-${field.key}`;
+          {informationErrors.form && (
+            <p className="profile-information-error" role="alert">
+              {informationErrors.form}
+            </p>
+          )}
 
-              return (
-                <div
-                  className={`profile-information-field${
-                    field.isWide ? " is-wide" : ""
+          <div className="profile-information-grid">
+            <div className="profile-information-field">
+              <label
+                className="profile-information-label"
+                htmlFor="personal-information-fullName"
+              >
+                Full Name
+              </label>
+              {isEditingInformation ? (
+                <input
+                  className={`profile-information-control${
+                    informationErrors.fullName ? " is-invalid" : ""
                   }`}
-                  key={field.key}
-                >
-                  {isEditingInformation ? (
-                    <label
-                      className="profile-information-label"
-                      htmlFor={fieldId}
-                    >
-                      {field.label}
-                    </label>
-                  ) : (
-                    <p className="profile-information-label">{field.label}</p>
-                  )}
-                  {isEditingInformation ? (
-                    field.type === "textarea" ? (
-                      <textarea
-                        className="profile-information-control"
-                        id={fieldId}
-                        name={field.key}
-                        value={value}
-                        onChange={handleInformationChange}
-                        aria-invalid={Boolean(informationErrors[field.key])}
-                        aria-describedby={
-                          informationErrors[field.key]
-                            ? `${fieldId}-error`
-                            : undefined
-                        }
-                      />
-                    ) : field.type === "select" ? (
-                      <select
-                        className="profile-information-control"
-                        id={fieldId}
-                        name={field.key}
-                        value={value}
-                        onChange={handleInformationChange}
-                      >
-                        <option>Female</option>
-                        <option>Male</option>
-                        <option>Non-binary</option>
-                        <option>Prefer not to say</option>
-                      </select>
-                    ) : (
-                      <input
-                        className={`profile-information-control${
-                          informationErrors[field.key] ? " is-invalid" : ""
-                        }`}
-                        id={fieldId}
-                        name={field.key}
-                        type={field.type}
-                        value={value}
-                        onChange={handleInformationChange}
-                        aria-invalid={Boolean(informationErrors[field.key])}
-                        aria-describedby={
-                          informationErrors[field.key]
-                            ? `${fieldId}-error`
-                            : undefined
-                        }
-                      />
-                    )
-                  ) : (
-                    <p className="profile-information-value">
-                      {field.key === "dateOfBirth"
-                        ? formatDateOfBirth(value)
-                        : value}
-                    </p>
-                  )}
-                  {isEditingInformation && informationErrors[field.key] && (
-                    <p
-                      className="profile-information-error"
-                      id={`${fieldId}-error`}
-                      role="alert"
-                    >
-                      {informationErrors[field.key]}
-                    </p>
-                  )}
-                </div>
-              );
-            })}
+                  id="personal-information-fullName"
+                  name="fullName"
+                  type="text"
+                  value={informationDraft.fullName}
+                  onChange={handleInformationChange}
+                  required
+                />
+              ) : (
+                <p className="profile-information-value">
+                  {user?.fullName || "Not provided"}
+                </p>
+              )}
+              {isEditingInformation && informationErrors.fullName && (
+                <p className="profile-information-error" role="alert">
+                  {informationErrors.fullName}
+                </p>
+              )}
+            </div>
+
+            <div className="profile-information-field">
+              <p className="profile-information-label">College Email</p>
+              <p className="profile-information-value">
+                {user?.email || "Not provided"}
+              </p>
+            </div>
+
+            <div className="profile-information-field">
+              <p className="profile-information-label">Student Number</p>
+              <p className="profile-information-value">
+                {user?.studentNumber || "Not provided"}
+              </p>
+            </div>
+
+            <div className="profile-information-field">
+              <label
+                className="profile-information-label"
+                htmlFor="personal-information-phone"
+              >
+                Phone Number
+              </label>
+              {isEditingInformation ? (
+                <input
+                  className={`profile-information-control${
+                    informationErrors.phone ? " is-invalid" : ""
+                  }`}
+                  id="personal-information-phone"
+                  name="phone"
+                  type="tel"
+                  inputMode="numeric"
+                  placeholder="10-digit mobile number"
+                  value={informationDraft.phone}
+                  onChange={handleInformationChange}
+                />
+              ) : (
+                <p className="profile-information-value">
+                  {user?.phone || "Not provided"}
+                </p>
+              )}
+              {isEditingInformation && informationErrors.phone && (
+                <p className="profile-information-error" role="alert">
+                  {informationErrors.phone}
+                </p>
+              )}
+            </div>
+
+            <div className="profile-information-field is-wide">
+              <label
+                className="profile-information-label"
+                htmlFor="personal-information-bio"
+              >
+                Bio
+              </label>
+              {isEditingInformation ? (
+                <textarea
+                  className={`profile-information-control${
+                    informationErrors.bio ? " is-invalid" : ""
+                  }`}
+                  id="personal-information-bio"
+                  name="bio"
+                  rows="3"
+                  maxLength={300}
+                  placeholder="Write a brief introduction (up to 300 characters)"
+                  value={informationDraft.bio}
+                  onChange={handleInformationChange}
+                />
+              ) : (
+                <p className="profile-information-value">
+                  {user?.bio || "No bio added yet."}
+                </p>
+              )}
+              {isEditingInformation && informationErrors.bio && (
+                <p className="profile-information-error" role="alert">
+                  {informationErrors.bio}
+                </p>
+              )}
+            </div>
           </div>
         </form>
       </section>
@@ -1217,26 +1328,25 @@ const StudentProfile = () => {
         className="profile-information"
         aria-labelledby="academic-information-title"
       >
-        <form
-          onSubmit={saveAcademicInformation}
-          noValidate
-        >
+        <form onSubmit={saveAcademicInformation} noValidate>
           <div className="profile-information-heading">
             <div>
-              <p className="profile-information-eyebrow">
-                Academic information
-              </p>
+              <p className="profile-information-eyebrow">Academic information</p>
               <h2 id="academic-information-title">Your academic identity</h2>
             </div>
-            {isEditingAcademicInformation ? (
+            {isEditingAcademic ? (
               <div className="profile-information-actions">
-                <button className="profile-information-action" type="submit">
-                  Save Changes
+                <button
+                  className="profile-information-action"
+                  type="submit"
+                  disabled={savingAcademic}
+                >
+                  {savingAcademic ? "Saving..." : "Save Changes"}
                 </button>
                 <button
                   className="profile-information-action is-secondary"
                   type="button"
-                  onClick={cancelAcademicInformationEdit}
+                  onClick={cancelAcademicEdit}
                 >
                   Cancel
                 </button>
@@ -1245,53 +1355,177 @@ const StudentProfile = () => {
               <button
                 className="profile-information-action"
                 type="button"
-                onClick={startEditingAcademicInformation}
+                onClick={startEditingAcademic}
               >
                 Edit Information
               </button>
             )}
           </div>
 
-          <div className="profile-information-grid">
-            {academicInformationFields.map((field) => {
-              const value = isEditingAcademicInformation
-                ? academicInformationDraft[field.key]
-                : academicInformation[field.key];
-              const fieldId = `academic-information-${field.key}`;
+          {academicErrors.form && (
+            <p className="profile-information-error" role="alert">
+              {academicErrors.form}
+            </p>
+          )}
 
-              return (
-                <div className="profile-information-field" key={field.key}>
-                  {isEditingAcademicInformation ? (
-                    <label
-                      className="profile-information-label"
-                      htmlFor={fieldId}
-                    >
-                      {field.label}
-                    </label>
-                  ) : (
-                    <p className="profile-information-label">{field.label}</p>
-                  )}
-                  {isEditingAcademicInformation ? (
-                    <input
-                      className="profile-information-control"
-                      id={fieldId}
-                      name={field.key}
-                      type={field.type}
-                      value={value}
-                      onChange={handleAcademicInformationChange}
-                      min={field.min}
-                      max={field.max}
-                      step={field.step}
-                    />
-                  ) : (
-                    <p className="profile-information-value">
-                      {value}
-                      {field.suffix || ""}
-                    </p>
-                  )}
-                </div>
-              );
-            })}
+          <div className="profile-information-grid">
+            <div className="profile-information-field">
+              <label
+                className="profile-information-label"
+                htmlFor="academic-domain"
+              >
+                Domain
+              </label>
+              {isEditingAcademic ? (
+                <select
+                  className={`profile-information-control${
+                    academicErrors.domain ? " is-invalid" : ""
+                  }`}
+                  id="academic-domain"
+                  name="domain"
+                  value={academicDraft.domain}
+                  onChange={handleAcademicChange}
+                >
+                  <option value="">Select domain</option>
+                  {domainOptions.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <p className="profile-information-value">
+                  {user?.domain || "Not set"}
+                </p>
+              )}
+              {isEditingAcademic && academicErrors.domain && (
+                <p className="profile-information-error" role="alert">
+                  {academicErrors.domain}
+                </p>
+              )}
+            </div>
+
+            <div className="profile-information-field">
+              <label
+                className="profile-information-label"
+                htmlFor="academic-branch"
+              >
+                Branch
+              </label>
+              {isEditingAcademic ? (
+                <input
+                  className="profile-information-control"
+                  id="academic-branch"
+                  name="branch"
+                  type="text"
+                  value={academicDraft.branch}
+                  onChange={handleAcademicChange}
+                  placeholder="e.g. CSE"
+                />
+              ) : (
+                <p className="profile-information-value">
+                  {user?.branch || "Not provided"}
+                </p>
+              )}
+            </div>
+
+            <div className="profile-information-field">
+              <label
+                className="profile-information-label"
+                htmlFor="academic-section"
+              >
+                Section
+              </label>
+              {isEditingAcademic ? (
+                <input
+                  className={`profile-information-control${
+                    academicErrors.section ? " is-invalid" : ""
+                  }`}
+                  id="academic-section"
+                  name="section"
+                  type="text"
+                  maxLength={10}
+                  value={academicDraft.section}
+                  onChange={handleAcademicChange}
+                  placeholder="e.g. A"
+                />
+              ) : (
+                <p className="profile-information-value">
+                  {user?.section || "Not provided"}
+                </p>
+              )}
+              {isEditingAcademic && academicErrors.section && (
+                <p className="profile-information-error" role="alert">
+                  {academicErrors.section}
+                </p>
+              )}
+            </div>
+
+            <div className="profile-information-field">
+              <label
+                className="profile-information-label"
+                htmlFor="academic-rollNo"
+              >
+                University Roll Number
+              </label>
+              {isEditingAcademic ? (
+                <input
+                  className={`profile-information-control${
+                    academicErrors.rollNo ? " is-invalid" : ""
+                  }`}
+                  id="academic-rollNo"
+                  name="rollNo"
+                  type="text"
+                  maxLength={30}
+                  value={academicDraft.rollNo}
+                  onChange={handleAcademicChange}
+                  placeholder="Enter university roll number"
+                />
+              ) : (
+                <p className="profile-information-value">
+                  {user?.rollNo || "Not provided"}
+                </p>
+              )}
+              {isEditingAcademic && academicErrors.rollNo && (
+                <p className="profile-information-error" role="alert">
+                  {academicErrors.rollNo}
+                </p>
+              )}
+            </div>
+
+            <div className="profile-information-field">
+              <label
+                className="profile-information-label"
+                htmlFor="academic-year"
+              >
+                Academic Year
+              </label>
+              {isEditingAcademic ? (
+                <select
+                  className="profile-information-control"
+                  id="academic-year"
+                  name="year"
+                  value={academicDraft.year}
+                  onChange={handleAcademicChange}
+                >
+                  <option value="">Select year</option>
+                  {yearOptions.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <p className="profile-information-value">
+                  {user?.year || "Not provided"}
+                </p>
+              )}
+            </div>
+
+            <div className="profile-information-field">
+              <p className="profile-information-label">Probation Status</p>
+              <p className="profile-information-value">{probationStatusLabel}</p>
+            </div>
           </div>
         </form>
       </section>
@@ -1300,23 +1534,27 @@ const StudentProfile = () => {
         className="profile-information profile-skills-section"
         aria-labelledby="technical-skills-title"
       >
-        <form onSubmit={saveTechnicalSkills} noValidate>
+        <form onSubmit={saveSkills} noValidate>
           <div className="profile-information-heading">
             <div>
               <p className="profile-information-eyebrow">
-                Technical skills &amp; domains
+                Technical skills &amp; domain
               </p>
               <h2 id="technical-skills-title">What you build with</h2>
             </div>
             {isEditingSkills ? (
               <div className="profile-information-actions">
-                <button className="profile-information-action" type="submit">
-                  Save Skills
+                <button
+                  className="profile-information-action"
+                  type="submit"
+                  disabled={savingSkills}
+                >
+                  {savingSkills ? "Saving..." : "Save Skills"}
                 </button>
                 <button
                   className="profile-information-action is-secondary"
                   type="button"
-                  onClick={cancelTechnicalSkillsEdit}
+                  onClick={cancelSkillsEdit}
                 >
                   Cancel
                 </button>
@@ -1333,80 +1571,87 @@ const StudentProfile = () => {
           </div>
 
           <div className="profile-skill-categories">
-            {technicalSkills.map((category) => {
-              const editableCategory = isEditingSkills
-                ? technicalSkillsDraft.find((item) => item.id === category.id)
-                : category;
-
-              return (
-                <section
-                  className="profile-skill-category"
-                  aria-labelledby={`skill-category-${category.id}`}
-                  key={category.id}
-                >
-                  <h3 id={`skill-category-${category.id}`}>
-                    {category.category}
-                  </h3>
-                  <div className="profile-skill-tags">
-                    {editableCategory.skills.map((skill) => (
-                      <span className="profile-skill-tag" key={skill.name}>
-                        <span>{skill.name}</span>
-                        {skill.proficiency != null && (
-                          <span className="profile-skill-proficiency">
-                            {skill.proficiency}%
-                          </span>
-                        )}
+            <section
+              className="profile-skill-category"
+              aria-labelledby="skill-category-primary"
+            >
+              <h3 id="skill-category-primary">Technical Skills</h3>
+              <div className="profile-skill-tags">
+                {(isEditingSkills ? skillsDraft : user?.skills || []).length >
+                0 ? (
+                  (isEditingSkills ? skillsDraft : user?.skills || []).map(
+                    (skill) => (
+                      <span className="profile-skill-tag" key={skill}>
+                        <span>{skill}</span>
                         {isEditingSkills && (
                           <button
                             className="profile-skill-remove"
                             type="button"
-                            aria-label={`Remove ${skill.name} from ${category.category}`}
-                            onClick={() =>
-                              removeSkill(category.id, skill.name)
-                            }
+                            aria-label={`Remove ${skill}`}
+                            onClick={() => removeSkill(skill)}
                           >
                             ×
                           </button>
                         )}
                       </span>
-                    ))}
-                  </div>
-                  {isEditingSkills && (
-                    <div className="profile-skill-add">
-                      <input
-                        className="profile-information-control"
-                        type="text"
-                        aria-label={`New skill for ${category.category}`}
-                        placeholder="Add a skill"
-                        value={newSkills[category.id] || ""}
-                        onChange={(event) =>
-                          handleNewSkillChange(category.id, event.target.value)
-                        }
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter") {
-                            event.preventDefault();
-                            addSkill(category.id);
-                          }
-                        }}
-                      />
-                      <button
-                        className="profile-skill-add-button"
-                        type="button"
-                        disabled={!(newSkills[category.id] || "").trim()}
-                        onClick={() => addSkill(category.id)}
-                      >
-                        Add
-                      </button>
-                    </div>
-                  )}
-                  {skillErrors[category.id] && (
-                    <p className="profile-information-error" role="alert">
-                      {skillErrors[category.id]}
-                    </p>
-                  )}
-                </section>
-              );
-            })}
+                    ),
+                  )
+                ) : (
+                  <p className="profile-information-value">
+                    No skills added yet.
+                  </p>
+                )}
+              </div>
+              {isEditingSkills && (
+                <div className="profile-skill-add">
+                  <input
+                    className="profile-information-control"
+                    type="text"
+                    aria-label="Add a technical skill"
+                    placeholder="Add a skill (e.g. React, Node.js, Python)"
+                    value={newSkill}
+                    onChange={(event) => {
+                      setNewSkill(event.target.value);
+                      setSkillError("");
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        addSkill();
+                      }
+                    }}
+                  />
+                  <button
+                    className="profile-skill-add-button"
+                    type="button"
+                    disabled={!newSkill.trim()}
+                    onClick={addSkill}
+                  >
+                    Add
+                  </button>
+                </div>
+              )}
+              {skillError && (
+                <p className="profile-information-error" role="alert">
+                  {skillError}
+                </p>
+              )}
+            </section>
+
+            <section
+              className="profile-skill-category"
+              aria-labelledby="skill-category-domain"
+            >
+              <h3 id="skill-category-domain">Primary Domain</h3>
+              <div className="profile-skill-tags">
+                <span className="profile-skill-tag">
+                  <span>{user?.domain || "Not assigned"}</span>
+                </span>
+              </div>
+              <p className="profile-record-meta">
+                Tasks and mentor assignments are scoped to your primary domain.
+              </p>
+            </section>
           </div>
         </form>
       </section>
@@ -1418,207 +1663,157 @@ const StudentProfile = () => {
         <div className="profile-information-heading">
           <div>
             <p className="profile-information-eyebrow">
-              Projects &amp; contributions
+              Projects &amp; task submissions
             </p>
-            <h2 id="projects-title">Selected work</h2>
+            <h2 id="projects-title">Assigned domain work</h2>
           </div>
-          <button
-            className="profile-information-action"
-            type="button"
-            onClick={openNewProjectForm}
-          >
-            Add Project
-          </button>
+          {tasksState.tasks.length > 0 && (
+            <button
+              className="profile-information-action"
+              type="button"
+              onClick={() => openProjectSubmissionForm()}
+            >
+              Submit / Update Project
+            </button>
+          )}
         </div>
 
         {isProjectFormOpen && (
           <form
             className="profile-project-form"
-            onSubmit={saveProject}
+            onSubmit={submitProject}
             noValidate
           >
-            <h3>{editingProjectId ? "Edit project" : "New project"}</h3>
+            <h3>Submit Project for Assigned Task</h3>
+            {projectErrors.form && (
+              <p className="profile-information-error" role="alert">
+                {projectErrors.form}
+              </p>
+            )}
             <div className="profile-project-form-grid">
               <div className="profile-information-field">
                 <label
                   className="profile-information-label"
-                  htmlFor="project-name"
+                  htmlFor="project-task-id"
                 >
-                  Project Name
+                  Assigned Task
                 </label>
-                <input
+                <select
                   className={`profile-information-control${
-                    projectErrors.name ? " is-invalid" : ""
+                    projectErrors.taskId ? " is-invalid" : ""
                   }`}
-                  id="project-name"
-                  name="name"
-                  type="text"
-                  value={projectDraft.name}
-                  onChange={handleProjectChange}
-                  aria-invalid={Boolean(projectErrors.name)}
-                  aria-describedby={
-                    projectErrors.name ? "project-name-error" : undefined
-                  }
+                  id="project-task-id"
+                  name="taskId"
+                  value={projectDraft.taskId}
+                  onChange={handleProjectFieldChange}
                   required
-                />
-                {projectErrors.name && (
-                  <p
-                    className="profile-information-error"
-                    id="project-name-error"
-                    role="alert"
-                  >
-                    {projectErrors.name}
+                >
+                  <option value="">Select a task</option>
+                  {tasksState.tasks.map((task) => (
+                    <option key={task._id} value={task._id}>
+                      {task.title}
+                    </option>
+                  ))}
+                </select>
+                {projectErrors.taskId && (
+                  <p className="profile-information-error" role="alert">
+                    {projectErrors.taskId}
                   </p>
                 )}
               </div>
+
               <div className="profile-information-field">
                 <label
                   className="profile-information-label"
-                  htmlFor="project-technology-stack"
-                >
-                  Technology Stack
-                </label>
-                <input
-                  className="profile-information-control"
-                  id="project-technology-stack"
-                  name="technologyStack"
-                  type="text"
-                  placeholder="React, Node.js, MongoDB"
-                  value={projectDraft.technologyStack}
-                  onChange={handleProjectChange}
-                />
-              </div>
-              <div className="profile-information-field is-wide">
-                <label
-                  className="profile-information-label"
-                  htmlFor="project-description"
-                >
-                  Description
-                </label>
-                <textarea
-                  className="profile-information-control"
-                  id="project-description"
-                  name="description"
-                  value={projectDraft.description}
-                  onChange={handleProjectChange}
-                  rows="3"
-                />
-              </div>
-              <div className="profile-information-field">
-                <label
-                  className="profile-information-label"
-                  htmlFor="project-role"
-                >
-                  Project Role
-                </label>
-                <select
-                  className="profile-information-control"
-                  id="project-role"
-                  name="role"
-                  value={projectDraft.role}
-                  onChange={handleProjectChange}
-                >
-                  <option>Frontend</option>
-                  <option>Backend</option>
-                  <option>Full Stack</option>
-                </select>
-              </div>
-              <div className="profile-information-field">
-                <label
-                  className="profile-information-label"
-                  htmlFor="project-status"
-                >
-                  Project Status
-                </label>
-                <select
-                  className="profile-information-control"
-                  id="project-status"
-                  name="status"
-                  value={projectDraft.status}
-                  onChange={handleProjectChange}
-                >
-                  <option>In Progress</option>
-                  <option>Completed</option>
-                  <option>On Hold</option>
-                </select>
-              </div>
-              <div className="profile-information-field">
-                <label
-                  className="profile-information-label"
-                  htmlFor="project-github-url"
+                  htmlFor="project-repo-url"
                 >
                   GitHub Repository Link
                 </label>
                 <input
                   className={`profile-information-control${
-                    projectErrors.githubUrl ? " is-invalid" : ""
+                    projectErrors.repoUrl ? " is-invalid" : ""
                   }`}
-                  id="project-github-url"
-                  name="githubUrl"
+                  id="project-repo-url"
+                  name="repoUrl"
                   type="url"
-                  placeholder="https://github.com/..."
-                  value={projectDraft.githubUrl}
-                  onChange={handleProjectChange}
-                  aria-invalid={Boolean(projectErrors.githubUrl)}
-                  aria-describedby={
-                    projectErrors.githubUrl
-                      ? "project-github-url-error"
-                      : undefined
-                  }
+                  placeholder="https://github.com/username/repo"
+                  value={projectDraft.repoUrl}
+                  onChange={handleProjectFieldChange}
+                  required
                 />
-                {projectErrors.githubUrl && (
-                  <p
-                    className="profile-information-error"
-                    id="project-github-url-error"
-                    role="alert"
-                  >
-                    {projectErrors.githubUrl}
+                {projectErrors.repoUrl && (
+                  <p className="profile-information-error" role="alert">
+                    {projectErrors.repoUrl}
                   </p>
                 )}
               </div>
+
               <div className="profile-information-field">
                 <label
                   className="profile-information-label"
-                  htmlFor="project-live-demo-url"
+                  htmlFor="project-live-url"
                 >
-                  Live Demo Link
+                  Live Deployment Link
                 </label>
                 <input
                   className={`profile-information-control${
-                    projectErrors.liveDemoUrl ? " is-invalid" : ""
+                    projectErrors.liveUrl ? " is-invalid" : ""
                   }`}
-                  id="project-live-demo-url"
-                  name="liveDemoUrl"
+                  id="project-live-url"
+                  name="liveUrl"
                   type="url"
                   placeholder="https://..."
-                  value={projectDraft.liveDemoUrl}
-                  onChange={handleProjectChange}
-                  aria-invalid={Boolean(projectErrors.liveDemoUrl)}
-                  aria-describedby={
-                    projectErrors.liveDemoUrl
-                      ? "project-live-demo-url-error"
-                      : undefined
-                  }
+                  value={projectDraft.liveUrl}
+                  onChange={handleProjectFieldChange}
                 />
-                {projectErrors.liveDemoUrl && (
-                  <p
-                    className="profile-information-error"
-                    id="project-live-demo-url-error"
-                    role="alert"
-                  >
-                    {projectErrors.liveDemoUrl}
+                {projectErrors.liveUrl && (
+                  <p className="profile-information-error" role="alert">
+                    {projectErrors.liveUrl}
+                  </p>
+                )}
+              </div>
+
+              <div className="profile-information-field is-wide">
+                <label
+                  className="profile-information-label"
+                  htmlFor="project-notes"
+                >
+                  Submission Notes
+                </label>
+                <textarea
+                  className={`profile-information-control${
+                    projectErrors.notes ? " is-invalid" : ""
+                  }`}
+                  id="project-notes"
+                  name="notes"
+                  rows="3"
+                  maxLength={500}
+                  value={projectDraft.notes}
+                  onChange={handleProjectFieldChange}
+                  placeholder="Briefly describe your implementation"
+                />
+                {projectErrors.notes && (
+                  <p className="profile-information-error" role="alert">
+                    {projectErrors.notes}
                   </p>
                 )}
               </div>
             </div>
             <div className="profile-information-actions profile-project-form-actions">
-              <button className="profile-information-action" type="submit">
-                {editingProjectId ? "Save Changes" : "Save Project"}
+              <button
+                className="profile-information-action"
+                type="submit"
+                disabled={savingProject}
+              >
+                {savingProject ? "Submitting..." : "Save Submission"}
               </button>
               <button
                 className="profile-information-action is-secondary"
                 type="button"
-                onClick={cancelProjectForm}
+                onClick={() => {
+                  setIsProjectFormOpen(false);
+                  setProjectErrors({});
+                }}
               >
                 Cancel
               </button>
@@ -1627,153 +1822,89 @@ const StudentProfile = () => {
         )}
 
         <div className="profile-project-grid">
-          {projects.map((project) => (
-            <article className="profile-project-card" key={project.id}>
-              <div className="profile-project-thumbnail" aria-hidden="true">
-                <span className="profile-project-thumbnail-mark">
-                  {project.name.slice(0, 1).toUpperCase()}
-                </span>
-                <span className="profile-project-thumbnail-line" />
-                <span className="profile-project-thumbnail-line" />
-              </div>
-              <div className="profile-project-content">
-                <div className="profile-project-title-row">
-                  <h3>{project.name}</h3>
-                  <span
-                    className={`profile-project-status status-${project.status
-                      .toLowerCase()
-                      .replace(/\s+/g, "-")}`}
-                  >
-                    {project.status}
+          {tasksState.tasks.map((task) => {
+            const sub = task.mySubmission;
+            const statusText = formatTaskSubmissionStatus(sub);
+            const statusSlug = statusText.toLowerCase().replace(/\s+/g, "-");
+            return (
+              <article className="profile-project-card" key={task._id}>
+                <div className="profile-project-thumbnail" aria-hidden="true">
+                  <span className="profile-project-thumbnail-mark">
+                    {task.title.slice(0, 1).toUpperCase()}
                   </span>
+                  <span className="profile-project-thumbnail-line" />
+                  <span className="profile-project-thumbnail-line" />
                 </div>
-                <p className="profile-project-description">
-                  {project.description}
-                </p>
-                <p className="profile-project-role">Role · {project.role}</p>
-                <div className="profile-project-technologies">
-                  {project.technologyStack.map((technology) => (
-                    <span className="profile-project-technology" key={technology}>
-                      {technology}
+                <div className="profile-project-content">
+                  <div className="profile-project-title-row">
+                    <h3>{task.title}</h3>
+                    <span className={`profile-project-status status-${statusSlug}`}>
+                      {statusText}
                     </span>
-                  ))}
-                </div>
-                <div className="profile-project-footer">
-                  <div className="profile-project-links">
-                    {project.githubUrl && (
-                      <a
-                        href={project.githubUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        GitHub
-                      </a>
-                    )}
-                    {project.liveDemoUrl && (
-                      <a
-                        href={project.liveDemoUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        Live Demo
-                      </a>
-                    )}
                   </div>
-                  <div className="profile-project-actions">
-                    <button
-                      className="profile-project-manage"
-                      type="button"
-                      onClick={() => openEditProjectForm(project)}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      className="profile-project-manage is-delete"
-                      type="button"
-                      onClick={() => deleteProject(project.id)}
-                    >
-                      Delete
-                    </button>
+                  <p className="profile-project-description">
+                    {task.description}
+                  </p>
+                  <p className="profile-project-role">
+                    Domain · {task.domain} · Due {formatDate(task.deadline)}
+                  </p>
+                  {sub?.notes && (
+                    <p className="profile-record-meta">Notes: {sub.notes}</p>
+                  )}
+                  {sub?.mentorFeedback && (
+                    <p className="profile-record-meta">
+                      Mentor feedback: {sub.mentorFeedback}
+                    </p>
+                  )}
+                  {sub && sub.marksObtained !== null && sub.marksObtained !== undefined && (
+                    <div className="profile-project-technologies">
+                      <span className="profile-project-technology">
+                        Score: {sub.marksObtained} / {task.maxMarks}
+                      </span>
+                    </div>
+                  )}
+                  <div className="profile-project-footer">
+                    <div className="profile-project-links">
+                      {sub?.repoUrl && (
+                        <a
+                          href={sub.repoUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          GitHub
+                        </a>
+                      )}
+                      {sub?.liveUrl && (
+                        <a
+                          href={sub.liveUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Live Demo
+                        </a>
+                      )}
+                    </div>
+                    <div className="profile-project-actions">
+                      <button
+                        className="profile-project-manage"
+                        type="button"
+                        onClick={() => openProjectSubmissionForm(task)}
+                      >
+                        {sub ? "Update Submission" : "Submit Work"}
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            </article>
-          ))}
-          {projects.length === 0 && !isProjectFormOpen && (
+              </article>
+            );
+          })}
+          {tasksState.tasks.length === 0 && !isProjectFormOpen && (
             <p className="profile-project-empty">
-              No projects added yet. Add a project to showcase your work.
+              No tasks or projects have been assigned for your domain yet.
             </p>
           )}
         </div>
       </section>
-
-      <EditableProfileCollection
-        eyebrow="Recognition & learning"
-        title="Achievements & Certifications"
-        addLabel="Add Achievement"
-        fields={[
-          { key: "title", label: "Certificate or achievement", required: true },
-          { key: "organization", label: "Issuing organization" },
-          {
-            key: "type",
-            label: "Type",
-            type: "select",
-            options: ["Certificate", "Award", "Competition", "Achievement"],
-          },
-          { key: "date", label: "Date", type: "date" },
-          {
-            key: "description",
-            label: "Details",
-            type: "textarea",
-            wide: true,
-          },
-          {
-            key: "verificationStatus",
-            label: "Verification",
-            type: "select",
-            options: ["Verified", "Pending", "Unverified"],
-          },
-          { key: "verificationUrl", label: "Certificate verification link", type: "url" },
-        ]}
-        initialRecords={achievementsData}
-        emptyText="Add certificates, awards, and other achievements."
-        renderRecord={(record, { isExpanded, toggleDetails }) => (
-          <>
-            <div className="profile-record-topline">
-              <span className="profile-record-kind">{record.type}</span>
-              <span
-                className={`profile-status-badge status-${record.verificationStatus
-                  .toLowerCase()
-                  .replace(/\s+/g, "-")}`}
-              >
-                {record.verificationStatus}
-              </span>
-            </div>
-            <h3>{record.title}</h3>
-            <p className="profile-record-meta">
-              {record.organization}
-              {record.date &&
-                ` · ${new Date(`${record.date}T00:00:00`).toLocaleDateString("en-IN", {
-                  month: "short",
-                  year: "numeric",
-                })}`}
-            </p>
-            {isExpanded && (
-              <p className="profile-record-description">{record.description}</p>
-            )}
-            <div className="profile-record-links">
-              <button type="button" onClick={toggleDetails}>
-                {isExpanded ? "Hide details" : "View details"}
-              </button>
-              {record.verificationUrl && (
-                <a href={record.verificationUrl} target="_blank" rel="noreferrer">
-                  Verify certificate
-                </a>
-              )}
-            </div>
-          </>
-        )}
-      />
 
       <section
         className="profile-information profile-extra-section"
@@ -1782,124 +1913,118 @@ const StudentProfile = () => {
         <div className="profile-information-heading">
           <div>
             <p className="profile-information-eyebrow">Campus involvement</p>
-            <h2 id="society-information-title">College Society Information</h2>
+            <h2 id="society-information-title">College Society &amp; Application</h2>
           </div>
-          {!isEditingSocieties ? (
-            <button
-              className="profile-information-action"
-              type="button"
-              onClick={startEditingSocieties}
-            >
-              Edit Societies
-            </button>
-          ) : (
-            <div className="profile-information-actions">
-              <button
-                className="profile-information-action"
-                type="submit"
-                form="societies-form"
-              >
-                Save Changes
-              </button>
-              <button
-                className="profile-information-action is-secondary"
-                type="button"
-                onClick={cancelSocietyEdit}
-              >
-                Cancel
-              </button>
-            </div>
-          )}
+          <a
+            className="profile-information-action"
+            href={
+              applicationState.hasApplied
+                ? "/student/application-tracking"
+                : "/student/application"
+            }
+          >
+            {applicationState.hasApplied ? "Track Application" : "Apply Now"}
+          </a>
         </div>
-        <form id="societies-form" onSubmit={saveSocieties}>
+
+        {applicationState.hasApplied && application ? (
           <div className="profile-society-list">
-            {(isEditingSocieties ? societiesDraft : societies).map((society) => (
-              <article className="profile-society-card" key={society.id}>
-                <div className="profile-society-heading">
-                  {isEditingSocieties ? (
-                    <input
-                      className="profile-information-control"
-                      aria-label="Society name"
-                      value={society.name}
-                      required
-                      onChange={(event) =>
-                        updateSocietyDraft(society.id, "name", event.target.value)
-                      }
-                    />
-                  ) : (
-                    <h3>{society.name}</h3>
-                  )}
-                  <span className="profile-status-badge status-in-progress">
-                    {society.role}
+            <article className="profile-society-card">
+              <div className="profile-society-heading">
+                <h3>{application.societyName}</h3>
+                <span className="profile-status-badge status-in-progress">
+                  {probationStatusLabel}
+                </span>
+              </div>
+              <div className="profile-society-details">
+                <div className="profile-society-detail">
+                  <span className="profile-information-label">Domain</span>
+                  <strong>{application.domain}</strong>
+                </div>
+                <div className="profile-society-detail">
+                  <span className="profile-information-label">
+                    Application Stage
                   </span>
+                  <strong>{applicationStageLabel}</strong>
                 </div>
-                <div className="profile-society-details">
-                  {[
-                    ["Application status", "applicationStatus", ["Applied", "In Review", "Shortlisted", "Accepted", "Rejected"]],
-                    ["Recruitment progress", "recruitmentProgress"],
-                    ["Exam", "examStatus", ["Pending", "Scheduled", "Passed", "Not Required"]],
-                    ["Interview", "interviewStatus", ["Pending", "Scheduled", "Passed", "Not Required"]],
-                    ["Probation", "probationStatus", ["Not Started", "In Progress", "Completed"]],
-                    ["Membership role", "role", ["Applicant", "Probationer", "Member", "Lead"]],
-                  ].map(([label, key, options]) => (
-                    <div className="profile-society-detail" key={key}>
-                      <span className="profile-information-label">{label}</span>
-                      {isEditingSocieties && options ? (
-                        <select
-                          className="profile-information-control"
-                          aria-label={`${label} for ${society.name || "new society"}`}
-                          value={society[key]}
-                          onChange={(event) =>
-                            updateSocietyDraft(society.id, key, event.target.value)
-                          }
-                        >
-                          {options.map((option) => (
-                            <option key={option}>{option}</option>
-                          ))}
-                        </select>
-                      ) : isEditingSocieties ? (
-                        <input
-                          className="profile-information-control"
-                          aria-label={label}
-                          value={society[key]}
-                          onChange={(event) =>
-                            updateSocietyDraft(society.id, key, event.target.value)
-                          }
-                        />
-                      ) : (
-                        <strong>{society[key]}</strong>
-                      )}
-                    </div>
-                  ))}
+                <div className="profile-society-detail">
+                  <span className="profile-information-label">Exam Status</span>
+                  <strong>{examStatusLabel}</strong>
                 </div>
-                {isEditingSocieties && (
-                  <button
-                    className="profile-record-remove"
-                    type="button"
-                    onClick={() =>
-                      setSocietiesDraft((current) =>
-                        current.filter((item) => item.id !== society.id),
-                      )
-                    }
-                  >
-                    Remove society
-                  </button>
-                )}
-              </article>
-            ))}
+                <div className="profile-society-detail">
+                  <span className="profile-information-label">
+                    Interview Status
+                  </span>
+                  <strong>{interviewStatusLabel}</strong>
+                </div>
+                <div className="profile-society-detail">
+                  <span className="profile-information-label">
+                    Probation Status
+                  </span>
+                  <strong>{probationStatusLabel}</strong>
+                </div>
+                <div className="profile-society-detail">
+                  <span className="profile-information-label">Submitted On</span>
+                  <strong>{formatDate(application.createdAt)}</strong>
+                </div>
+              </div>
+            </article>
+
+            <article className="profile-society-card">
+              <div className="profile-society-heading">
+                <h3>Application Details</h3>
+                <span className="profile-status-badge status-verified">
+                  {applicationStageLabel}
+                </span>
+              </div>
+              <div className="profile-society-details">
+                <div className="profile-society-detail">
+                  <span className="profile-information-label">Why Join</span>
+                  <strong>{application.whyJoin || "Not provided"}</strong>
+                </div>
+                <div className="profile-society-detail">
+                  <span className="profile-information-label">Experience</span>
+                  <strong>{application.experience || "None listed"}</strong>
+                </div>
+                <div className="profile-society-detail">
+                  <span className="profile-information-label">
+                    Portfolio URL
+                  </span>
+                  {application.portfolioUrl ? (
+                    <a
+                      href={application.portfolioUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {application.portfolioUrl}
+                    </a>
+                  ) : (
+                    <strong>Not provided</strong>
+                  )}
+                </div>
+                <div className="profile-society-detail">
+                  <span className="profile-information-label">Resume URL</span>
+                  {application.resumeUrl ? (
+                    <a
+                      href={application.resumeUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      View Resume
+                    </a>
+                  ) : (
+                    <strong>Not provided</strong>
+                  )}
+                </div>
+              </div>
+            </article>
           </div>
-          {isEditingSocieties && (
-            <div className="profile-society-edit-footer">
-              <button
-                className="profile-completion-action"
-                type="button"
-                onClick={addSociety}
-              >
-                Add Society
-              </button>
-            </div>
-          )}
-        </form>
+        ) : (
+          <p className="profile-extra-empty">
+            You have not submitted a society application yet. Apply to start
+            your recruitment journey.
+          </p>
+        )}
       </section>
 
       <section
@@ -1911,120 +2036,99 @@ const StudentProfile = () => {
             <p className="profile-information-eyebrow">Growth &amp; feedback</p>
             <h2 id="performance-title">Performance &amp; Evaluation</h2>
           </div>
-          {!isEditingPerformance ? (
-            <button
-              className="profile-information-action"
-              type="button"
-              onClick={startEditingPerformance}
-            >
-              Edit Evaluation
-            </button>
-          ) : (
-            <div className="profile-information-actions">
-              <button
-                className="profile-information-action"
-                type="submit"
-                form="performance-form"
-              >
-                Save Changes
-              </button>
-              <button
-                className="profile-information-action is-secondary"
-                type="button"
-                onClick={cancelPerformanceEdit}
-              >
-                Cancel
-              </button>
-            </div>
-          )}
+          <a
+            className="profile-information-action"
+            href="/student/ai-recommendations"
+          >
+            View AI Insights
+          </a>
         </div>
-        <form id="performance-form" onSubmit={savePerformance}>
-          <div className="profile-performance-score">
-            <div className="profile-performance-overall">
-              <span>Overall performance</span>
-              {isEditingPerformance ? (
-                <input
-                  className="profile-information-control"
-                  aria-label="Overall performance score"
-                  type="number"
-                  min="0"
-                  max="100"
-                  value={performanceDraft.overallScore}
-                  name="overallScore"
-                  onChange={handlePerformanceChange}
-                />
+
+        <div className="profile-performance-score">
+          <div className="profile-performance-overall">
+            <span>
+              {latestPrediction
+                ? "AI Predicted Score"
+                : "Overall Task / Interview Score"}
+            </span>
+            <strong>
+              {overallPerformanceScore !== null ? (
+                <>
+                  {Math.round(overallPerformanceScore)}
+                  <small>/100</small>
+                </>
               ) : (
-                <strong>{performance.overallScore}<small>/100</small></strong>
+                "—"
               )}
-            </div>
-            <div className="profile-performance-metrics">
-              {[
-                ["Technical skills", "technicalSkillsScore"],
-                ["Communication", "communicationScore"],
-                ["Teamwork", "teamworkScore"],
-              ].map(([label, key]) => {
-                const score = performance[key];
-                return (
-                  <div className="profile-performance-metric" key={key}>
-                    <div className="profile-performance-label">
-                      <span>{label}</span>
-                      {isEditingPerformance ? (
-                        <input
-                          className="profile-performance-number"
-                          aria-label={`${label} score`}
-                          type="number"
-                          min="0"
-                          max="100"
-                          name={key}
-                          value={performanceDraft[key]}
-                          onChange={handlePerformanceChange}
-                        />
-                      ) : (
-                        <strong>{score}%</strong>
-                      )}
-                    </div>
-                    <div
-                      className="profile-performance-track"
-                      role="progressbar"
-                      aria-label={`${label} score`}
-                      aria-valuemin="0"
-                      aria-valuemax="100"
-                      aria-valuenow={score}
-                    >
-                      <span style={{ width: `${score}%` }} />
-                    </div>
+            </strong>
+          </div>
+
+          <div className="profile-performance-metrics">
+            {performanceBars.map(({ key, label, value }) => {
+              const displayValue = value === null || value === undefined ? "—" : `${value}%`;
+              const barWidth =
+                value === null || value === undefined
+                  ? 0
+                  : Math.max(0, Math.min(100, Number(value)));
+              return (
+                <div className="profile-performance-metric" key={key}>
+                  <div className="profile-performance-label">
+                    <span>{label}</span>
+                    <strong>{displayValue}</strong>
                   </div>
-                );
-              })}
-            </div>
+                  <div
+                    className="profile-performance-track"
+                    role="progressbar"
+                    aria-label={label}
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    aria-valuenow={barWidth}
+                  >
+                    <span style={{ width: `${barWidth}%` }} />
+                  </div>
+                </div>
+              );
+            })}
           </div>
-          <div className="profile-feedback">
-            <h3>Mentor feedback</h3>
-            {isEditingPerformance ? (
-              <textarea
-                className="profile-information-control"
-                name="mentorFeedback"
-                aria-label="Mentor feedback"
-                rows="3"
-                value={performanceDraft.mentorFeedback}
-                onChange={handlePerformanceChange}
-              />
-            ) : (
-              <p>{performance.mentorFeedback}</p>
-            )}
-          </div>
-        </form>
+        </div>
+
+        <div className="profile-feedback">
+          <h3>Mentor feedback</h3>
+          <p>{mentorFeedbackText}</p>
+        </div>
+
         <div className="profile-evaluation-history">
-          <h3>Evaluation history</h3>
-          <div className="profile-evaluation-list">
-            {performance.evaluationHistory.map((evaluation) => (
-              <div className="profile-evaluation-item" key={evaluation.period}>
-                <span>{evaluation.period}</span>
-                <strong>{evaluation.score}%</strong>
-                <small>{evaluation.evaluator}</small>
-              </div>
-            ))}
-          </div>
+          <h3>Evaluation &amp; prediction history</h3>
+          {performanceHistory.length > 0 ||
+          (overview?.recentSubmissions || []).length > 0 ? (
+            <div className="profile-evaluation-list">
+              {performanceHistory.map((item) => (
+                <div className="profile-evaluation-item" key={item._id}>
+                  <span>{formatDate(item.createdAt)}</span>
+                  <strong>{Math.round(item.predictedPerformanceScore)}%</strong>
+                  <small>{item.model || "ML Prediction"}</small>
+                </div>
+              ))}
+              {(overview?.recentSubmissions || [])
+                .filter(
+                  (sub) =>
+                    sub.marksObtained !== null && sub.marksObtained !== undefined,
+                )
+                .map((sub) => (
+                  <div className="profile-evaluation-item" key={sub.taskId}>
+                    <span>{sub.taskTitle}</span>
+                    <strong>
+                      {sub.marksObtained}/{sub.maxMarks}
+                    </strong>
+                    <small>{formatDate(sub.submittedAt)}</small>
+                  </div>
+                ))}
+            </div>
+          ) : (
+            <p className="profile-information-value">
+              No evaluation records or performance predictions recorded yet.
+            </p>
+          )}
         </div>
       </section>
 
@@ -2043,7 +2147,7 @@ const StudentProfile = () => {
               type="button"
               onClick={startEditingGithub}
             >
-              Edit Activity
+              Edit GitHub
             </button>
           ) : (
             <div className="profile-information-actions">
@@ -2051,8 +2155,9 @@ const StudentProfile = () => {
                 className="profile-information-action"
                 type="submit"
                 form="github-form"
+                disabled={savingGithub}
               >
-                Save Changes
+                {savingGithub ? "Saving..." : "Save Changes"}
               </button>
               <button
                 className="profile-information-action is-secondary"
@@ -2064,374 +2169,137 @@ const StudentProfile = () => {
             </div>
           )}
         </div>
+
         <form id="github-form" onSubmit={saveGithub} noValidate>
+          {githubErrors.form && (
+            <p className="profile-information-error" role="alert">
+              {githubErrors.form}
+            </p>
+          )}
           {isEditingGithub ? (
             <div className="profile-github-edit-grid">
               <label className="profile-information-field">
                 <span className="profile-information-label">GitHub username</span>
                 <input
                   className="profile-information-control"
-                  name="username"
-                  value={githubDraft.username}
+                  name="githubUsername"
+                  placeholder="e.g. octocat"
+                  value={githubDraft.githubUsername}
                   onChange={handleGithubChange}
                 />
               </label>
               <label className="profile-information-field">
-                <span className="profile-information-label">Profile link</span>
+                <span className="profile-information-label">Profile URL</span>
                 <input
-                  className="profile-information-control"
-                  name="profileUrl"
+                  className={`profile-information-control${
+                    githubErrors.githubUrl ? " is-invalid" : ""
+                  }`}
+                  name="githubUrl"
                   type="url"
-                  value={githubDraft.profileUrl}
+                  placeholder="https://github.com/username"
+                  value={githubDraft.githubUrl}
                   onChange={handleGithubChange}
                 />
+                {githubErrors.githubUrl && (
+                  <span className="profile-information-error" role="alert">
+                    {githubErrors.githubUrl}
+                  </span>
+                )}
               </label>
-              {[
-                ["Repositories", "repositoryCount"],
-                ["Contributions this year", "contributionsThisYear"],
-                ["Commits this month", "commitsThisMonth"],
-              ].map(([label, key]) => (
-                <label className="profile-information-field" key={key}>
-                  <span className="profile-information-label">{label}</span>
-                  <input
-                    className="profile-information-control"
-                    type="number"
-                    min="0"
-                    name={key}
-                    value={githubDraft[key]}
-                    onChange={handleGithubChange}
-                  />
-                </label>
-              ))}
             </div>
-          ) : (
+          ) : resolvedGithubUsername || githubProfileLink ? (
             <div className="profile-github-overview">
               <a
                 className="profile-github-identity"
-                href={githubActivity.profileUrl}
+                href={githubProfileLink}
                 target="_blank"
                 rel="noreferrer"
               >
-                <span className="profile-github-mark" aria-hidden="true">GH</span>
-                <span>@{githubActivity.username}</span>
+                <span className="profile-github-mark" aria-hidden="true">
+                  GH
+                </span>
+                <span>
+                  @{resolvedGithubUsername || "GitHub"}
+                </span>
                 <span aria-hidden="true">↗</span>
               </a>
-              <div className="profile-github-stats">
-                <div><strong>{githubActivity.repositoryCount}</strong><span>Repositories</span></div>
-                <div><strong>{githubActivity.contributionsThisYear}</strong><span>Contributions</span></div>
-                <div><strong>{githubActivity.commitsThisMonth}</strong><span>Commits this month</span></div>
-              </div>
-            </div>
-          )}
-        </form>
-        <div className="profile-contribution-panel">
-          <div className="profile-subsection-heading">
-            <h3>Contribution activity</h3>
-            <span>Last 12 weeks · {githubActivity.contributionsThisYear} this year</span>
-          </div>
-          <div
-            className="profile-contribution-grid"
-            role="img"
-            aria-label="Mock contribution activity over the last 12 weeks"
-          >
-            {githubActivity.contributionActivity.map((level, index) => (
-              <span
-                className={`profile-contribution-day level-${level}`}
-                key={`${index}-${level}`}
-                title={`${level} contribution${level === 1 ? "" : "s"}`}
-              />
-            ))}
-          </div>
-          <div className="profile-contribution-legend">
-            <span>Less</span>
-            {[0, 1, 2, 3, 4].map((level) => (
-              <span
-                className={`profile-contribution-day level-${level}`}
-                key={level}
-              />
-            ))}
-            <span>More</span>
-          </div>
-        </div>
-        <div className="profile-github-lists">
-          <div>
-            <h3>Recent repositories</h3>
-            {githubActivity.recentProjects.map((project) => (
-              <div className="profile-github-list-item" key={project.name}>
-                <strong>{project.name}</strong>
-                <span>{project.language} · {project.updated}</span>
-              </div>
-            ))}
-          </div>
-          <div>
-            <h3>Development activity</h3>
-            {githubActivity.recentActivity.map((activity) => (
-              <div className="profile-github-list-item" key={activity.title}>
-                <strong>{activity.title}</strong>
-                <span>{activity.kind} · {activity.date}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <EditableProfileCollection
-        eyebrow="Beyond the classroom"
-        title="Extra-curricular Activities"
-        addLabel="Add Activity"
-        fields={[
-          { key: "title", label: "Club, volunteering, or event", required: true },
-          { key: "role", label: "Role" },
-          {
-            key: "category",
-            label: "Category",
-            type: "select",
-            options: ["Club", "Volunteering", "Event", "Leadership"],
-          },
-          { key: "period", label: "Participation period" },
-          { key: "description", label: "Contribution", type: "textarea", wide: true },
-        ]}
-        initialRecords={extracurricularActivitiesData}
-        emptyText="Add clubs, volunteering, events, or leadership activities."
-        renderRecord={(activity) => (
-          <>
-            <div className="profile-record-topline">
-              <span className="profile-record-kind">{activity.category}</span>
-            </div>
-            <h3>{activity.title}</h3>
-            <p className="profile-record-meta">{activity.role} · {activity.period}</p>
-            <p className="profile-record-description">{activity.description}</p>
-          </>
-        )}
-      />
-
-      <section
-        className="profile-information profile-extra-section"
-        aria-labelledby="documents-title"
-      >
-        <div className="profile-information-heading">
-          <div>
-            <p className="profile-information-eyebrow">Secure records</p>
-            <h2 id="documents-title">Documents &amp; Verification</h2>
-          </div>
-          <span className="profile-documents-note">Demo upload · local session only</span>
-        </div>
-        <div className="profile-documents-grid">
-          {documents.map((document) => (
-            <article className="profile-document-card" key={document.id}>
-              <div className="profile-document-icon" aria-hidden="true">PDF</div>
-              <div className="profile-document-copy">
-                <h3>{document.name}</h3>
-                <p>{document.fileName}</p>
-                <small>{document.updated}</small>
-              </div>
-              <span
-                className={`profile-status-badge status-${document.verificationStatus.toLowerCase()}`}
-              >
-                {document.verificationStatus}
-              </span>
-              <div className="profile-document-actions">
-                <button
-                  type="button"
-                  onClick={() => setPreviewDocument(document)}
-                >
-                  Preview
-                </button>
-                <label className="profile-document-upload">
-                  Upload replacement
-                  <input
-                    type="file"
-                    accept=".pdf,.png,.jpg,.jpeg"
-                    aria-label={`Upload replacement ${document.name}`}
-                    onChange={(event) =>
-                      uploadDocument(document.id, event.target.files?.[0])
-                    }
-                  />
-                </label>
-              </div>
-            </article>
-          ))}
-        </div>
-        {previewDocument && (
-          <div
-            className="profile-preview-backdrop"
-            role="presentation"
-            onClick={() => setPreviewDocument(null)}
-          >
-            <div
-              className="profile-preview-dialog"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="document-preview-title"
-              onClick={(event) => event.stopPropagation()}
-            >
-              <div className="profile-information-heading">
-                <div>
-                  <p className="profile-information-eyebrow">Document preview</p>
-                  <h2 id="document-preview-title">{previewDocument.name}</h2>
+              {effectiveGithubLive.profile && (
+                <div className="profile-github-stats">
+                  <div>
+                    <strong>{effectiveGithubLive.profile.public_repos ?? 0}</strong>
+                    <span>Public repositories</span>
+                  </div>
+                  <div>
+                    <strong>{effectiveGithubLive.profile.followers ?? 0}</strong>
+                    <span>Followers</span>
+                  </div>
+                  <div>
+                    <strong>{effectiveGithubLive.profile.following ?? 0}</strong>
+                    <span>Following</span>
+                  </div>
                 </div>
-                <button
-                  className="profile-information-action is-secondary"
-                  type="button"
-                  onClick={() => setPreviewDocument(null)}
-                >
-                  Close
-                </button>
-              </div>
-              <div className="profile-preview-paper">
-                <span className="profile-document-icon" aria-hidden="true">PDF</span>
-                <strong>{previewDocument.fileName}</strong>
-                <p>Preview is a mock display. Uploaded files are not stored or transmitted.</p>
-              </div>
-            </div>
-          </div>
-        )}
-      </section>
-
-      <section
-        className="profile-information profile-extra-section"
-        aria-labelledby="additional-details-title"
-      >
-        <form onSubmit={saveAdditionalProfile}>
-          <div className="profile-information-heading">
-            <div>
-              <p className="profile-information-eyebrow">A little more about you</p>
-              <h2 id="additional-details-title">Additional Profile Details</h2>
-            </div>
-            {!isEditingAdditional ? (
-              <button
-                className="profile-information-action"
-                type="button"
-                onClick={startEditingAdditional}
-              >
-                Edit Details
-              </button>
-            ) : (
-              <div className="profile-information-actions">
-                <button className="profile-information-action" type="submit">
-                  Save Changes
-                </button>
-                <button
-                  className="profile-information-action is-secondary"
-                  type="button"
-                  onClick={cancelAdditionalEdit}
-                >
-                  Cancel
-                </button>
-              </div>
-            )}
-          </div>
-          {isEditingAdditional ? (
-            <div className="profile-additional-grid">
-              <label className="profile-information-field">
-                <span className="profile-information-label">Interests (comma separated)</span>
-                <input
-                  className="profile-information-control"
-                  name="interests"
-                  value={additionalDraft.interests}
-                  onChange={handleAdditionalChange}
-                />
-              </label>
-              <label className="profile-information-field">
-                <span className="profile-information-label">Languages (comma separated)</span>
-                <input
-                  className="profile-information-control"
-                  name="languages"
-                  value={additionalDraft.languages}
-                  onChange={handleAdditionalChange}
-                />
-              </label>
-              <label className="profile-information-field profile-additional-wide">
-                <span className="profile-information-label">Career goals</span>
-                <textarea
-                  className="profile-information-control"
-                  name="careerGoals"
-                  rows="3"
-                  value={additionalDraft.careerGoals}
-                  onChange={handleAdditionalChange}
-                />
-              </label>
-              <label className="profile-information-field">
-                <span className="profile-information-label">Portfolio URL</span>
-                <input
-                  className="profile-information-control"
-                  name="portfolioUrl"
-                  type="url"
-                  value={additionalDraft.portfolioUrl}
-                  onChange={handleAdditionalChange}
-                />
-              </label>
-              <label className="profile-information-field">
-                <span className="profile-information-label">LinkedIn URL</span>
-                <input
-                  className="profile-information-control"
-                  name="linkedInUrl"
-                  type="url"
-                  value={additionalDraft.linkedInUrl}
-                  onChange={handleAdditionalChange}
-                />
-              </label>
-              <label className="profile-information-field">
-                <span className="profile-information-label">Profile visibility</span>
-                <select
-                  className="profile-information-control"
-                  name="visibility"
-                  value={additionalDraft.visibility}
-                  onChange={handleAdditionalChange}
-                >
-                  <option>Public</option>
-                  <option>Society members</option>
-                  <option>Private</option>
-                </select>
-              </label>
+              )}
             </div>
           ) : (
-            <div className="profile-additional-grid">
-              <div className="profile-additional-item profile-additional-wide">
-                <span className="profile-information-label">Career goals</span>
-                <p>{additionalProfile.careerGoals}</p>
-              </div>
-              <div className="profile-additional-item">
-                <span className="profile-information-label">Interests</span>
-                <div className="profile-project-technologies">
-                  {additionalProfile.interests.map((interest) => (
-                    <span className="profile-project-technology" key={interest}>
-                      {interest}
-                    </span>
-                  ))}
-                </div>
-              </div>
-              <div className="profile-additional-item">
-                <span className="profile-information-label">Languages</span>
-                <div className="profile-project-technologies">
-                  {additionalProfile.languages.map((language) => (
-                    <span className="profile-project-technology" key={language}>
-                      {language}
-                    </span>
-                  ))}
-                </div>
-              </div>
-              <div className="profile-additional-item">
-                <span className="profile-information-label">Portfolio</span>
-                <a href={additionalProfile.portfolioUrl} target="_blank" rel="noreferrer">
-                  {additionalProfile.portfolioUrl}
-                </a>
-              </div>
-              <div className="profile-additional-item">
-                <span className="profile-information-label">LinkedIn</span>
-                <a href={additionalProfile.linkedInUrl} target="_blank" rel="noreferrer">
-                  {additionalProfile.linkedInUrl}
-                </a>
-              </div>
-              <div className="profile-additional-item">
-                <span className="profile-information-label">Profile visibility</span>
-                <span className="profile-status-badge status-verified">
-                  {additionalProfile.visibility}
-                </span>
-              </div>
-            </div>
+            <p className="profile-extra-empty">
+              No GitHub account linked yet. Click &ldquo;Edit GitHub&rdquo; to
+              connect your GitHub username or profile URL.
+            </p>
           )}
         </form>
+
+        {effectiveGithubLive.status === "loading" && (
+          <p className="profile-record-meta">Loading live GitHub activity...</p>
+        )}
+
+        {effectiveGithubLive.status === "error" && (
+          <p className="profile-record-meta">{effectiveGithubLive.error}</p>
+        )}
+
+        {effectiveGithubLive.status === "loaded" && (
+          <div className="profile-github-lists">
+            <div>
+              <h3>Recent repositories</h3>
+              {effectiveGithubLive.repos.length > 0 ? (
+                effectiveGithubLive.repos.map((repo) => (
+                  <div className="profile-github-list-item" key={repo.id}>
+                    <strong>
+                      <a href={repo.html_url} target="_blank" rel="noreferrer">
+                        {repo.name}
+                      </a>
+                    </strong>
+                    <span>
+                      {repo.language || "Repository"} · Updated{" "}
+                      {formatDate(repo.updated_at)}
+                    </span>
+                  </div>
+                ))
+              ) : (
+                <p className="profile-information-value">
+                  No public repositories found.
+                </p>
+              )}
+            </div>
+            <div>
+              <h3>Recent public activity</h3>
+              {effectiveGithubLive.events.length > 0 ? (
+                effectiveGithubLive.events.map((eventItem) => (
+                  <div className="profile-github-list-item" key={eventItem.id}>
+                    <strong>{eventItem.repo?.name || "GitHub Event"}</strong>
+                    <span>
+                      {eventItem.type?.replace(/Event$/, "")} ·{" "}
+                      {formatDate(eventItem.created_at)}
+                    </span>
+                  </div>
+                ))
+              ) : (
+                <p className="profile-information-value">
+                  No recent public GitHub events.
+                </p>
+              )}
+            </div>
+          </div>
+        )}
       </section>
 
       <section
@@ -2439,23 +2307,43 @@ const StudentProfile = () => {
         aria-labelledby="profile-summary-title"
       >
         <div className="profile-summary-main">
-          <p className="profile-information-eyebrow">Your SocietySelect profile</p>
-          <h2 id="profile-summary-title">{profileSummaryData.profileOwner}</h2>
-          <p>{profileSummaryData.headline}</p>
+          <p className="profile-information-eyebrow">
+            Your SocietySelect profile
+          </p>
+          <h2 id="profile-summary-title">{user?.fullName || "Student"}</h2>
+          <p>
+            {[user?.domain, user?.branch, user?.year]
+              .filter(Boolean)
+              .join(" · ") || "Student member"}
+          </p>
           <div className="profile-summary-highlights">
-            <span>{academicInformation.college}</span>
-            <span>{studentData.societyRole}</span>
-            <span>{projects.length} projects</span>
-            <span>{achievementsData.length} achievements listed</span>
+            {user?.studentNumber && <span>ID {user.studentNumber}</span>}
+            <span>{probationStatusLabel}</span>
+            <span>
+              {submittedProjects.length} project submission
+              {submittedProjects.length === 1 ? "" : "s"}
+            </span>
+            <span>
+              {(user?.skills || []).length} skill
+              {(user?.skills || []).length === 1 ? "" : "s"} listed
+            </span>
           </div>
         </div>
         <div className="profile-summary-completion">
           <span>Profile completion</span>
-          <strong>{profileCompletionData.percentage}%</strong>
-          <div className="profile-completion-track" role="progressbar" aria-label="Profile completion summary" aria-valuemin="0" aria-valuemax="100" aria-valuenow={profileCompletionData.percentage}>
+          <strong>{completion.percentage}%</strong>
+          <div
+            className="profile-completion-track"
+            role="progressbar"
+            aria-label="Profile completion summary"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow={completion.percentage}
+            style={{ "--profile-completion": `${completion.percentage}%` }}
+          >
             <span className="profile-completion-fill" />
           </div>
-          <small>Last updated {lastUpdated}</small>
+          <small>Last updated {formatDate(user?.updatedAt, "Today")}</small>
         </div>
       </section>
     </main>
