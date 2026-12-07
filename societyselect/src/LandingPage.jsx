@@ -260,7 +260,7 @@ function LandingPage() {
 
         <footer className="landing-footer">
           <Link to="/" className="brand">
-            Socia
+            <img src="/logo.jpeg" alt="Socia" />
           </Link>
           <p>Beyond Marks. Beyond Interviews. Discover Real Potential.</p>
           <div className="footer-links">

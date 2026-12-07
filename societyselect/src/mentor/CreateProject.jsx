@@ -353,9 +353,7 @@ function CreateProject() {
         if (savedKeysRef.current.has(task.key)) continue;
         await apiRequest("/api/mentor/tasks", {
           method: "POST",
-          body: JSON.stringify(
-            buildTaskPayload(project, task, studentById.get(task.studentId))
-          ),
+          body: buildTaskPayload(project, task, studentById.get(task.studentId)),
         });
         savedKeysRef.current.add(task.key);
         setSavedCount(savedKeysRef.current.size);

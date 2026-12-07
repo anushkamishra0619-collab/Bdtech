@@ -20,6 +20,9 @@ function LoadingPage({ progress: externalProgress }) {
 
     return (
         <div className="loading-page">
+            <a className="loading-brand" href="/" aria-label="Socia home">
+                <img src="/logo.jpeg" alt="Socia" />
+            </a>
             <div className="progress-wrapper">
                 <div
                     className="snail-tracker"
