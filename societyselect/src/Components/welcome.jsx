@@ -386,10 +386,12 @@ export default function LoginPage({ initialMode = "login" }) {
 
   return (
     <div className={`auth-page ${isSignup ? "signup-active" : ""}`}>
-      <a href="/" className="auth-home-link">
-        <FaArrowLeft aria-hidden="true" />
-        Back to Home
-      </a>
+      <header className="auth-page-header">
+        <a href="/" className="auth-home-link">
+          <FaArrowLeft aria-hidden="true" />
+          Back to Home
+        </a>
+      </header>
 
       <div className={`auth-container ${isSignup ? "active" : ""}`}>
         {/* LOGIN FORM */}
@@ -626,7 +628,7 @@ export default function LoginPage({ initialMode = "login" }) {
               <h2>
                 Welcome To
                 <br />
-                The SocietySelect
+                The Socia
               </h2>
               <p>New Here?</p>
               <button
@@ -645,7 +647,7 @@ export default function LoginPage({ initialMode = "login" }) {
               <h2>
                 Welcome back To
                 <br />
-                The SocietySelect
+                The Socia
               </h2>
               <p className="existing-account-prompt">Already have an account?</p>
               <button

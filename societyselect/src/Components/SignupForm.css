@@ -33,18 +33,11 @@
 }
 
 .signup-logo {
-  display: inline-flex;
-  justify-content: center;
-  align-items: center;
-  width: 55px;
-  height: 55px;
-  background: #ffad08;
-  color: white;
-  border-radius: 16px;
-  font-weight: 800;
-  font-size: 19px;
-  margin-bottom: 15px;
-  box-shadow: 4px 4px 10px #d5c8aa;
+  display: block;
+  width: 150px;
+  height: auto;
+  margin: 0 auto 15px;
+  object-fit: contain;
 }
 
 .signup-heading h1 {
