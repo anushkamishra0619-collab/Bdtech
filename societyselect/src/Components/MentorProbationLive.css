@@ -1,0 +1,117 @@
+.mentor-probation-page {
+  min-height: 100vh;
+  background: #f8fafc;
+  color: #17243b;
+}
+
+.mentor-probation-content {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 2rem;
+}
+
+.mentor-probation-content header p {
+  margin: 0;
+  color: #4f46e5;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.mentor-probation-content header h1 {
+  margin: 0.35rem 0;
+  font-size: clamp(1.8rem, 4vw, 2.5rem);
+}
+
+.mentor-probation-content header span,
+.mentor-probation-summary span,
+.mentor-probation-list li span,
+.mentor-probation-list li time {
+  color: #64748b;
+}
+
+.mentor-probation-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 1.5rem 0;
+}
+
+.mentor-probation-summary div,
+.mentor-probation-list {
+  border: 1px solid #e2e8f0;
+  border-radius: 1rem;
+  padding: 1.25rem;
+  background: #fff;
+  box-shadow: 0 10px 24px rgb(15 23 42 / 5%);
+}
+
+.mentor-probation-summary div {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.mentor-probation-summary strong {
+  font-size: 1.8rem;
+}
+
+.mentor-probation-list h2 {
+  margin: 0 0 1rem;
+  font-size: 1.1rem;
+}
+
+.mentor-probation-list ol {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mentor-probation-list li {
+  display: grid;
+  grid-template-columns: 1.2fr 1.5fr 1fr 1fr;
+  gap: 1rem;
+  align-items: center;
+  border-top: 1px solid #eef2f7;
+  padding-top: 0.75rem;
+}
+
+.mentor-probation-list li div {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.mentor-probation-list li p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #64748b;
+}
+
+.mentor-probation-error {
+  border-radius: 0.75rem;
+  padding: 0.85rem 1rem;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+@media (max-width: 900px) {
+  .mentor-probation-list li {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .mentor-probation-content {
+    padding: 1rem;
+  }
+
+  .mentor-probation-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .mentor-probation-list li {
+    grid-template-columns: 1fr;
+    gap: 0.35rem;
+  }
+}

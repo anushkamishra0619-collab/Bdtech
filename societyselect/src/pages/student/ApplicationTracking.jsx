@@ -9,6 +9,16 @@ const formatSubmissionDate = (date) => {
     : parsedDate.toLocaleString();
 };
 
+const formatStage = (stage) =>
+  ({
+    APPLIED: "Submitted",
+    ASSESSMENT: "Assessment",
+    INTERVIEW_SCHEDULED: "Interview Scheduled",
+    PROBATION: "Probation",
+    SELECTED: "Selected",
+    REJECTED: "Rejected",
+  })[stage] ?? stage;
+
 const ApplicationTracking = () => {
   const [applications, setApplications] = useState(null);
   const [loadError, setLoadError] = useState("");
@@ -24,16 +34,15 @@ const ApplicationTracking = () => {
         }
         setApplications([{
           applicationId: data.application._id,
-          societyName: data.application.societyName || data.application.domain,
-          position: data.application.position || data.application.domain,
-          status: data.stage,
-          submittedAt: data.application.submittedAt,
+          societyName: data.application.societyName,
+          position: data.application.position || "Position unavailable",
+          status: formatStage(data.stage),
+          submittedAt: data.application.createdAt,
           student: data.application.student,
         }]);
       })
       .catch((error) => {
         if (active) setLoadError(error.message);
-        if (active) setApplications([]);
       });
     return () => {
       active = false;
@@ -66,7 +75,7 @@ const ApplicationTracking = () => {
         <header className="society-tracking-heading">
           <p className="society-eyebrow">Your submissions</p>
           <h1>Application Tracking</h1>
-          <p>Review the society applications saved for this browser.</p>
+          <p>Review the application status saved to your account.</p>
         </header>
 
         {loadError && (

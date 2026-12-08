@@ -1,13 +1,16 @@
 import { useEffect, useState } from "react";
-import {CalendarDays,CheckCircle2,XCircle,Clock,TrendingUp,Filter,ClipboardCheck,} from "lucide-react";
+import {CalendarDays,CheckCircle2,XCircle,Clock,Filter,ClipboardCheck,} from "lucide-react";
 import LoadingPage from "../../Components/LoadingPage.jsx";
 import { apiRequest } from "../../utils/api.js";
+import "./StudentAttendanceLive.css";
 import "../StudentAttendance.css";
 
 function StudentAttendance() {
   const [selectedMonth, setSelectedMonth] = useState("All");
   const [selectedStatus, setSelectedStatus] = useState("All");
   const [attendanceData, setAttendanceData] = useState(null);
+  const [activeSession, setActiveSession] = useState(null);
+  const [isMarking, setIsMarking] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -19,6 +22,24 @@ function StudentAttendance() {
       .catch((requestError) => {
         if (active) setError(requestError.message);
       });
+    apiRequest("/api/attendance/active")
+      .then((data) => {
+        if (active) {
+          setActiveSession(
+            data.hasActiveSession
+              ? { session: data.session, attendance: data.attendance }
+              : null,
+          );
+        }
+      })
+      .catch((requestError) => {
+        if (!active) return;
+        if (requestError.status === 403) {
+          setActiveSession(null);
+          return;
+        }
+        setError(requestError.message);
+      });
     return () => {
       active = false;
     };
@@ -26,7 +47,50 @@ function StudentAttendance() {
 
   if (!attendanceData && !error) return <LoadingPage />;
 
+  const markAttendance = async () => {
+    if (!activeSession?.session?.id) return;
+    setIsMarking(true);
+    setError("");
+    try {
+      const response = await apiRequest(
+        `/api/attendance/sessions/${encodeURIComponent(activeSession.session.id)}/mark-present`,
+        { method: "POST" },
+      );
+      setActiveSession((current) =>
+        current
+          ? {
+              ...current,
+              attendance: {
+                ...current.attendance,
+                status: response.status ?? "PRESENT",
+                markedAt: response.markedAt ?? new Date().toISOString(),
+              },
+            }
+          : current,
+      );
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setIsMarking(false);
+    }
+  };
+
   const attendanceRecords = attendanceData?.records || [];
+  const monthOptions = [
+    ...new Set(
+      attendanceRecords
+        .map((record) => /^\d{4}-\d{2}/.exec(record.date ?? "")?.[0])
+        .filter(Boolean),
+    ),
+  ]
+    .sort((first, second) => second.localeCompare(first))
+    .map((value) => ({
+      value,
+      label: new Date(`${value}-01T00:00:00`).toLocaleDateString("en-IN", {
+        month: "long",
+        year: "numeric",
+      }),
+    }));
 
   const present = attendanceData?.stats?.present ?? 0;
   const absent = attendanceData?.stats?.absent ?? 0;
@@ -39,7 +103,7 @@ function StudentAttendance() {
 
     const matchesMonth =
       selectedMonth === "All" ||
-      item.date.slice(5, 7) === selectedMonth;
+      item.date.startsWith(selectedMonth);
 
     return matchesStatus && matchesMonth;
   });
@@ -59,10 +123,31 @@ function StudentAttendance() {
 
         <div className="student-attendance-date">
           <CalendarDays size={18} />
-          November 2026
+          {new Date().toLocaleDateString("en-IN", {
+            month: "long",
+            year: "numeric",
+          })}
         </div>
       </div>
       {error ? <p role="alert">{error}</p> : null}
+      {activeSession && (
+        <section className="student-active-attendance" aria-label="Active attendance session">
+          <div>
+            <h2>{activeSession.session.society}</h2>
+            <p>
+              Attendance is open for {activeSession.session.date} at{" "}
+              {activeSession.session.startTime}.
+            </p>
+          </div>
+          {activeSession.attendance?.status === "PRESENT" ? (
+            <strong>Attendance marked</strong>
+          ) : (
+            <button type="button" onClick={markAttendance} disabled={isMarking}>
+              {isMarking ? "Marking..." : "Mark me present"}
+            </button>
+          )}
+        </section>
+      )}
       <div className="student-attendance-stats">
 
         <div className="student-attendance-card">
@@ -135,8 +220,11 @@ function StudentAttendance() {
               onChange={(e) => setSelectedMonth(e.target.value)}
             >
               <option value="All">All Months</option>
-              <option value="11">November 2026</option>
-              <option value="10">October 2026</option>
+              {monthOptions.map((month) => (
+                <option value={month.value} key={month.value}>
+                  {month.label}
+                </option>
+              ))}
             </select>
           </div>
 

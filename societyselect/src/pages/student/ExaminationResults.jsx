@@ -19,16 +19,15 @@ import {
   X,
 } from "lucide-react";
 import {
-  assessmentRecords,
   getAssessmentPercentage,
   getAssessmentStatus,
   isResultDeclared,
   pendingResultMessage,
   resultCategories,
   resultTones,
-  resultsSemester,
   unstopAssessmentNotice,
 } from "../../data/ExaminationResultsData";
+import { apiRequest } from "../../utils/api.js";
 import "../../styles/ExaminationResults.css";
 
 const categoryIcons = {
@@ -85,6 +84,20 @@ const OverviewCard = ({ label, value, note, tone, icon: Icon }) => (
     <span className="res-metric-note">{note}</span>
   </article>
 );
+
+const formatExamDate = (value) => {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? "Date unavailable"
+    : date.toLocaleDateString();
+};
+
+const getExamCategory = (exam) => {
+  const text = `${exam.name ?? ""} ${exam.subject ?? ""}`.toLowerCase();
+  if (/\bdsa\b|data structure/.test(text)) return "dsa";
+  if (/aptitude|reasoning/.test(text)) return "aptitude";
+  return "domain";
+};
 
 const Modal = ({ eyebrow, title, subtitle, onClose, children }) => {
   useEffect(() => {
@@ -266,14 +279,80 @@ const DetailsModal = ({ record, onClose }) => {
 const ExaminationResults = () => {
   const [activeCategory, setActiveCategory] = useState("all");
   const [selectedRecord, setSelectedRecord] = useState(null);
+  const [records, setRecords] = useState([]);
+  const [studentName, setStudentName] = useState("Student");
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    const loadResults = async () => {
+      try {
+        const [examResponse, profileResponse] = await Promise.all([
+          apiRequest("/api/student/exams"),
+          apiRequest("/api/profile/me"),
+        ]);
+        const assignments = Array.isArray(examResponse.data)
+          ? examResponse.data
+          : [];
+        const loadedRecords = await Promise.all(
+          assignments.map(async (assignment) => {
+            const exam = assignment.exam;
+            let result = null;
+            try {
+              const resultResponse = await apiRequest(
+                `/api/student/exams/${encodeURIComponent(exam._id)}/result`,
+              );
+              result = resultResponse.data;
+            } catch (requestError) {
+              if (requestError.status !== 404) throw requestError;
+            }
+
+            return {
+              id: String(exam._id),
+              name: exam.name,
+              category: getExamCategory(exam),
+              focus: exam.subject,
+              mentor: "—",
+              assessmentDate: formatExamDate(exam.startDate),
+              obtainedMarks: result?.marksObtained ?? null,
+              totalMarks: exam.totalMarks,
+              passingMarks: exam.passingMarks,
+              resultImported:
+                result?.submissionStatus === "SUBMITTED" &&
+                result?.resultStatus !== "PENDING" &&
+                Number.isFinite(result?.marksObtained),
+              declaredOn: result
+                ? formatExamDate(result.importedAt ?? result.submittedAt)
+                : null,
+              unstopReference: exam.unstopAssessmentId || String(exam._id),
+            };
+          }),
+        );
+
+        if (!active) return;
+        setRecords(loadedRecords);
+        setStudentName(profileResponse.user?.fullName ?? "Student");
+      } catch (requestError) {
+        if (active) setLoadError(requestError.message);
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    };
+
+    loadResults();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const summary = useMemo(() => {
-    const declaredRecords = assessmentRecords.filter(isResultDeclared);
+    const declaredRecords = records.filter(isResultDeclared);
     const passed = declaredRecords.filter(
       (record) => getAssessmentStatus(record) === "Passed",
     ).length;
     const failed = declaredRecords.length - passed;
-    const total = assessmentRecords.length;
+    const total = records.length;
     const average = declaredRecords.length
       ? Math.round(
           (declaredRecords.reduce(
@@ -293,17 +372,17 @@ const ExaminationResults = () => {
       pending: total - declaredRecords.length,
       average,
     };
-  }, []);
+  }, [records]);
 
   const categorySummaries = useMemo(
     () =>
       resultCategories
         .filter((category) => category.id !== "all")
         .map((category) => {
-          const records = assessmentRecords.filter(
+          const categoryRecords = records.filter(
             (record) => record.category === category.id,
           );
-          const declared = records.filter(isResultDeclared);
+          const declared = categoryRecords.filter(isResultDeclared);
           const passed = declared.filter(
             (record) => getAssessmentStatus(record) === "Passed",
           ).length;
@@ -320,21 +399,21 @@ const ExaminationResults = () => {
 
           return {
             ...category,
-            total: records.length,
+            total: categoryRecords.length,
             declared: declared.length,
             passed,
             average,
           };
         }),
-    [],
+    [records],
   );
 
   const visibleRecords = useMemo(
     () =>
       activeCategory === "all"
-        ? assessmentRecords
-        : assessmentRecords.filter((record) => record.category === activeCategory),
-    [activeCategory],
+        ? records
+        : records.filter((record) => record.category === activeCategory),
+    [activeCategory, records],
   );
 
   const overviewCards = [
@@ -395,19 +474,21 @@ const ExaminationResults = () => {
             </div>
             <div className="res-header-badges">
               <div className="res-semester-badge">
-                <span>{resultsSemester.label}</span>
-                <strong>{resultsSemester.value}</strong>
+                <span>Results source</span>
+                <strong>Assigned exams</strong>
               </div>
               <div className="res-session-badge">
                 <CalendarDays size={14} strokeWidth={1.8} aria-hidden="true" />
                 <div>
-                  <strong>{resultsSemester.session}</strong>
-                  <span>{resultsSemester.student}</span>
+                  <strong>Account results</strong>
+                  <span>{studentName}</span>
                 </div>
               </div>
             </div>
           </div>
         </header>
+
+        {loadError && <p className="res-load-error" role="alert">{loadError}</p>}
 
         <section className="res-metrics" aria-label="Result overview">
           {overviewCards.map((card) => (
@@ -477,15 +558,15 @@ const ExaminationResults = () => {
               <div className="res-distribution-bar" aria-hidden="true">
                 <span
                   className="res-distribution-segment res-distribution-segment--passed"
-                  style={{ width: `${(summary.passed / summary.total) * 100}%` }}
+                  style={{ width: `${summary.total ? (summary.passed / summary.total) * 100 : 0}%` }}
                 />
                 <span
                   className="res-distribution-segment res-distribution-segment--failed"
-                  style={{ width: `${(summary.failed / summary.total) * 100}%` }}
+                  style={{ width: `${summary.total ? (summary.failed / summary.total) * 100 : 0}%` }}
                 />
                 <span
                   className="res-distribution-segment res-distribution-segment--pending"
-                  style={{ width: `${(summary.pending / summary.total) * 100}%` }}
+                  style={{ width: `${summary.total ? (summary.pending / summary.total) * 100 : 0}%` }}
                 />
               </div>
               <ul className="res-distribution-legend">
@@ -525,8 +606,8 @@ const ExaminationResults = () => {
               const Icon = categoryIcons[category.icon] ?? FileCheck;
               const count =
                 category.id === "all"
-                  ? assessmentRecords.length
-                  : assessmentRecords.filter((record) => record.category === category.id)
+                  ? records.length
+                  : records.filter((record) => record.category === category.id)
                       .length;
               return (
                 <button
@@ -561,7 +642,15 @@ const ExaminationResults = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {visibleRecords.map((record) => {
+                  {isLoading ? (
+                    <tr>
+                      <td colSpan={8}>Loading exam results...</td>
+                    </tr>
+                  ) : visibleRecords.length === 0 ? (
+                    <tr>
+                      <td colSpan={8}>No assigned exam results are available.</td>
+                    </tr>
+                  ) : visibleRecords.map((record) => {
                     const status = getAssessmentStatus(record);
                     const declared = isResultDeclared(record);
                     const percentage = getAssessmentPercentage(record);

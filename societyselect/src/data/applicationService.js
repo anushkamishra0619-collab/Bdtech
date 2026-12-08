@@ -37,18 +37,11 @@ export const validateApplication = ({ society, student, formData }) => {
     ["fullName", "Full name"],
     ["studentNumber", "Student number"],
     ["branch", "Branch"],
-    ["currentCgpa", "Current CGPA"],
+    ["domain", "Domain"],
   ]) {
     if (!String(student[field] ?? "").trim()) {
       errors[field] = `${label} is missing from your profile.`;
     }
-  }
-
-  if (
-    !String(student.academicYear ?? "").trim() ||
-    !String(student.currentSemester ?? "").trim()
-  ) {
-    errors.yearAndSemester = "Year and semester must be present in your profile.";
   }
 
   const availablePositions = society.details?.availablePositions ?? [];
@@ -58,10 +51,10 @@ export const validateApplication = ({ society, student, formData }) => {
 
   const motivationText = String(formData.motivation ?? "");
   const motivationLength = motivationText.trim().length;
-  if (motivationLength < 50) {
-    errors.motivation = "Motivation must contain at least 50 characters.";
-  } else if (motivationText.length > 600) {
-    errors.motivation = "Motivation cannot exceed 600 characters.";
+  if (motivationLength < 20) {
+    errors.motivation = "Motivation must contain at least 20 characters.";
+  } else if (motivationText.length > 1000) {
+    errors.motivation = "Motivation cannot exceed 1000 characters.";
   }
 
   if (!String(formData.relevantSkills ?? "").trim()) {
