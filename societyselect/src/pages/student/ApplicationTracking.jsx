@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { apiRequest } from "../../utils/api.js";
 import "../../styles/SocietyApplication.css";
 
@@ -10,6 +11,7 @@ const formatSubmissionDate = (date) => {
 };
 
 const ApplicationTracking = () => {
+  const navigate = useNavigate();
   const [applications, setApplications] = useState(null);
   const [loadError, setLoadError] = useState("");
 
@@ -25,20 +27,25 @@ const ApplicationTracking = () => {
         setApplications([{
           applicationId: data.application._id,
           societyName: data.application.societyName || data.application.domain,
-          position: data.application.position || data.application.domain,
-          status: data.stage,
-          submittedAt: data.application.submittedAt,
+          domain: data.application.domain,
+          status: (data.stage || data.application.stage || "APPLIED").replaceAll("_", " "),
+          submittedAt: data.application.createdAt,
           student: data.application.student,
         }]);
       })
       .catch((error) => {
-        if (active) setLoadError(error.message);
-        if (active) setApplications([]);
+        if (!active) return;
+        if (error.status === 401) {
+          navigate("/login", { replace: true });
+          return;
+        }
+        setLoadError(error.message);
+        setApplications([]);
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [navigate]);
 
   return (
     <main className="society-listing-page society-tracking-page">
@@ -66,7 +73,7 @@ const ApplicationTracking = () => {
         <header className="society-tracking-heading">
           <p className="society-eyebrow">Your submissions</p>
           <h1>Application Tracking</h1>
-          <p>Review the society applications saved for this browser.</p>
+          <p>Track the current stage and details of your society application.</p>
         </header>
 
         {loadError && (
@@ -102,7 +109,7 @@ const ApplicationTracking = () => {
                     <h2>{application.societyName ?? "Society name unavailable"}</h2>
                   </div>
                   <span className="society-tracking-position">
-                    {application.position ?? "Position unavailable"}
+                    {application.domain ?? "Domain unavailable"}
                   </span>
                 </div>
                 <dl>

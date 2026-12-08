@@ -56,8 +56,15 @@ function MentorDashboard() {
     );
   }
 
-  const mentorName = dashboardData.mentor.fullName;
-  const students = dashboardData.studentProgress.map((student) => ({
+  const mentorName = dashboardData.mentor?.fullName || "";
+  const mentorInitials = mentorName
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase() || "AM";
+  const students = (dashboardData.studentProgress || []).map((student) => ({
     id: student.id,
     name: student.fullName,
     initials: student.fullName.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase(),
@@ -65,23 +72,23 @@ function MentorDashboard() {
     progress: student.progressPercentage,
     status: student.progressPercentage >= 60 ? "On Track" : "Needs Attention",
   }));
-  const schedule = dashboardData.schedule.map((item) => ({
+  const schedule = (dashboardData.schedule || []).map((item) => ({
     id: item.applicationId,
     time: item.scheduledAt ? new Date(item.scheduledAt).toLocaleString() : "Time not set",
     title: "Interview",
     student: item.studentName,
     category: `${item.domain} · ${item.mode || "Mode not set"}`,
   }));
-  const reviews = dashboardData.pendingReviews.map((review) => ({
+  const reviews = (dashboardData.pendingReviews || []).map((review) => ({
     id: `${review.taskId}-${review.studentId}`,
     title: review.taskTitle,
     student: review.studentName,
     time: review.submittedAt ? new Date(review.submittedAt).toLocaleString() : "Recently submitted",
   }));
   const stats = [
-    { title: "Assigned Students", value: dashboardData.stats.assignedStudentsCount, icon: Users, link: "/mentor/students" },
-    { title: "Pending Reviews", value: dashboardData.stats.pendingReviewsCount, icon: ClipboardCheck, link: "/mentor/projects" },
-    { title: "Active Tasks", value: dashboardData.stats.activeTasksCount, icon: FolderKanban, link: "/mentor/projects" },
+    { title: "Assigned Students", value: dashboardData.stats?.assignedStudentsCount ?? 0, icon: Users, link: "/mentor/students" },
+    { title: "Pending Reviews", value: dashboardData.stats?.pendingReviewsCount ?? 0, icon: ClipboardCheck, link: "/mentor/projects" },
+    { title: "Active Tasks", value: dashboardData.stats?.activeTasksCount ?? 0, icon: FolderKanban, link: "/mentor/projects" },
   ];
   const quickActions = [
     { title: "My Students", description: "View and manage assigned students", icon: Users, link: "/mentor/students" },
@@ -105,7 +112,7 @@ function MentorDashboard() {
           </div>
           <div className="mentor-header-right">
             <div className="mentor-header-user">
-              <div className="mentor-header-avatar">AM</div>
+              <div className="mentor-header-avatar">{mentorInitials}</div>
               <div>
                 <h3>{mentorName}</h3>
               </div>
@@ -200,7 +207,7 @@ function MentorDashboard() {
               {students.map((student) => (
                 <div
                   className="mentor-student-row clickable"
-                  key={student.name}
+                  key={student.id}
                   onClick={() => navigateTo(`/mentor/students/${student.id}`)}
                   title={`View details for ${student.name}`}
                 >
@@ -298,7 +305,7 @@ function MentorDashboard() {
             </div>
             <div className="mentor-review-list">
               {reviews.map((review) => (
-                <div className="mentor-review-item" key={review.title}>
+                <div className="mentor-review-item" key={review.id}>
                   <div className="mentor-review-icon">
                     <BookOpen size={20} />
                   </div>
