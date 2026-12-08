@@ -1,9 +1,18 @@
 import { useEffect, useState } from "react";
-import {CalendarDays,CheckCircle2,XCircle,Clock,Filter,ClipboardCheck,} from "lucide-react";
+import {
+  CalendarDays,
+  CheckCircle2,
+  XCircle,
+  Clock,
+  Filter,
+  ClipboardCheck,
+} from "lucide-react";
 import LoadingPage from "../../Components/LoadingPage.jsx";
 import { apiRequest } from "../../utils/api.js";
 import "./StudentAttendanceLive.css";
 import "../StudentAttendance.css";
+
+const ACTIVE_POLL_MS = 15000;
 
 function StudentAttendance() {
   const [selectedMonth, setSelectedMonth] = useState("All");
@@ -15,33 +24,48 @@ function StudentAttendance() {
 
   useEffect(() => {
     let active = true;
+
+    // GET /api/attendance/me -> { stats, records } (closed sessions only)
     apiRequest("/api/attendance/me")
       .then((data) => {
         if (active) setAttendanceData(data);
       })
       .catch((requestError) => {
-        if (active) setError(requestError.message);
-      });
-    apiRequest("/api/attendance/active")
-      .then((data) => {
         if (active) {
+          setError(requestError.message);
+          // stop the full-page loader so the error is visible
+          setAttendanceData({ stats: {}, records: [] });
+        }
+      });
+
+    // GET /api/attendance/active -> { hasActiveSession, session, attendance }
+    const loadActive = (isInitial) =>
+      apiRequest("/api/attendance/active")
+        .then((data) => {
+          if (!active) return;
           setActiveSession(
             data.hasActiveSession
               ? { session: data.session, attendance: data.attendance }
               : null,
           );
-        }
-      })
-      .catch((requestError) => {
-        if (!active) return;
-        if (requestError.status === 403) {
-          setActiveSession(null);
-          return;
-        }
-        setError(requestError.message);
-      });
+        })
+        .catch((requestError) => {
+          if (!active) return;
+          // 403 = student is not part of the open session
+          if (requestError.status === 403) {
+            setActiveSession(null);
+            return;
+          }
+          if (isInitial) setError(requestError.message);
+        });
+
+    loadActive(true);
+    // the mentor can open/close a session at any time, so keep it fresh
+    const timer = window.setInterval(() => loadActive(false), ACTIVE_POLL_MS);
+
     return () => {
       active = false;
+      window.clearInterval(timer);
     };
   }, []);
 
@@ -51,25 +75,35 @@ function StudentAttendance() {
     if (!activeSession?.session?.id) return;
     setIsMarking(true);
     setError("");
-    try {
-      const response = await apiRequest(
-        `/api/attendance/sessions/${encodeURIComponent(activeSession.session.id)}/mark-present`,
-        { method: "POST" },
-      );
+
+    const applyPresent = (markedAt) =>
       setActiveSession((current) =>
         current
           ? {
               ...current,
               attendance: {
                 ...current.attendance,
-                status: response.status ?? "PRESENT",
-                markedAt: response.markedAt ?? new Date().toISOString(),
+                status: "PRESENT",
+                markedAt: markedAt ?? new Date().toISOString(),
               },
             }
           : current,
       );
+
+    try {
+      // POST /api/attendance/sessions/:sessionId/mark-present
+      const response = await apiRequest(
+        `/api/attendance/sessions/${encodeURIComponent(activeSession.session.id)}/mark-present`,
+        { method: "POST" },
+      );
+      applyPresent(response.markedAt);
     } catch (requestError) {
-      setError(requestError.message);
+      // 409 = already marked, so the UI should simply show "marked"
+      if (requestError.status === 409) {
+        applyPresent();
+      } else {
+        setError(requestError.message);
+      }
     } finally {
       setIsMarking(false);
     }
@@ -102,8 +136,7 @@ function StudentAttendance() {
       selectedStatus === "All" || item.status === selectedStatus;
 
     const matchesMonth =
-      selectedMonth === "All" ||
-      item.date.startsWith(selectedMonth);
+      selectedMonth === "All" || (item.date ?? "").startsWith(selectedMonth);
 
     return matchesStatus && matchesMonth;
   });
@@ -129,9 +162,14 @@ function StudentAttendance() {
           })}
         </div>
       </div>
+
       {error ? <p role="alert">{error}</p> : null}
+
       {activeSession && (
-        <section className="student-active-attendance" aria-label="Active attendance session">
+        <section
+          className="student-active-attendance"
+          aria-label="Active attendance session"
+        >
           <div>
             <h2>{activeSession.session.society}</h2>
             <p>
@@ -148,8 +186,8 @@ function StudentAttendance() {
           )}
         </section>
       )}
-      <div className="student-attendance-stats">
 
+      <div className="student-attendance-stats">
         <div className="student-attendance-card">
           <div className="student-attendance-icon blue">
             <ClipboardCheck size={22} />
@@ -177,8 +215,8 @@ function StudentAttendance() {
           <span>Sessions missed</span>
         </div>
       </div>
-      <div className="student-attendance-overview">
 
+      <div className="student-attendance-overview">
         <div className="student-attendance-overview-left">
           <div>
             <h3>Overall Attendance</h3>
@@ -198,20 +236,22 @@ function StudentAttendance() {
           </div>
 
           <span className="student-attendance-note">
-            {percentage >= 75
-              ? "Great! You are maintaining good attendance."
-              : "Your attendance is below the recommended 75%."}
+            {total === 0
+              ? "No sessions recorded yet."
+              : percentage >= 75
+                ? "Great! You are maintaining good attendance."
+                : "Your attendance is below the recommended 75%."}
           </span>
         </div>
-
       </div>
-      <div className="student-attendance-history">
 
+      <div className="student-attendance-history">
         <div className="student-attendance-history-header">
           <div>
             <h2>Attendance History</h2>
           </div>
         </div>
+
         <div className="student-attendance-filters">
           <div className="student-attendance-filter">
             <CalendarDays size={17} />
@@ -237,10 +277,8 @@ function StudentAttendance() {
               <option value="All">All Status</option>
               <option value="Present">Present</option>
               <option value="Absent">Absent</option>
-              <option value="Late">Late</option>
             </select>
           </div>
-
         </div>
 
         <div className="student-attendance-table-wrapper">
@@ -250,7 +288,7 @@ function StudentAttendance() {
                 <th>Society</th>
                 <th>Date</th>
                 <th>Day</th>
-                <th>Check-in Time</th>
+                <th>Session Time</th>
                 <th>Status</th>
               </tr>
             </thead>
@@ -269,13 +307,15 @@ function StudentAttendance() {
                           day: "2-digit",
                           month: "short",
                           year: "numeric",
-                        }
+                        },
                       )}
                     </td>
                     <td>{record.day}</td>
                     <td>{record.time}</td>
                     <td>
-                      <span className={`student-attendance-status ${getStatusClass(record.status)}`}>
+                      <span
+                        className={`student-attendance-status ${getStatusClass(record.status)}`}
+                      >
                         {record.status === "Present" ? (
                           <CheckCircle2 size={14} />
                         ) : record.status === "Absent" ? (
@@ -302,9 +342,7 @@ function StudentAttendance() {
         <div className="student-attendance-footer">
           Showing {filteredRecords.length} of {total} records
         </div>
-
       </div>
-
     </div>
   );
 }

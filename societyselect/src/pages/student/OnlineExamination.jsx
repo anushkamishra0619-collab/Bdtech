@@ -35,18 +35,13 @@ import {
 } from "../../Components/ui/DashboardEffects.jsx";
 import {
   deadlineStates,
-  examinationAssignments,
   examinationCategories,
   examinationDataState,
   examinationLifecycle,
-  examinationNotifications,
   examinationSemester,
-  examinationStatistics,
   examinationSubjectCategories,
   externalAssessmentNotice,
-  featuredExamination,
   resultTones,
-  upcomingDeadlines,
 } from "../../data/ExaminationData";
 import LoadingPage from "../../Components/LoadingPage.jsx";
 import { apiRequest } from "../../utils/api.js";
@@ -100,6 +95,276 @@ const getCategoryVisual = (category) =>
     Icon: BookOpen,
   };
 
+/* ------------------------------------------------------------------ */
+/* Backend -> UI mapping helpers                                       */
+/* ------------------------------------------------------------------ */
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const formatDate = (date) =>
+  date
+    ? date.toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      })
+    : "Not set";
+
+const toDate = (value) => {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+};
+
+const remainingLabel = (end) => {
+  const diff = end.getTime() - Date.now();
+  if (diff <= 0) return "Closed";
+  const days = Math.ceil(diff / DAY_MS);
+  return days === 1 ? "1 day left" : `${days} days left`;
+};
+
+/**
+ * item   = one entry of GET /api/student/exams  -> data[]
+ * result = GET /api/student/exams/:id/result    -> data  (or null on 404)
+ */
+const buildExam = (item, result) => {
+  const exam = item.exam || {};
+  const start = toDate(exam.startDate);
+  const end = toDate(exam.endDate);
+  const now = Date.now();
+
+  let windowState = "upcoming";
+  if (start && end) {
+    if (now > end.getTime()) windowState = "expired";
+    else if (now >= start.getTime()) windowState = "open";
+  }
+  const isAvailable = windowState === "open";
+
+  const totalMarks = result?.totalMarks ?? exam.totalMarks ?? 0;
+  const isSubmitted = result?.submissionStatus === "SUBMITTED";
+  const isPublished =
+    isSubmitted &&
+    (result?.resultStatus === "PASSED" || result?.resultStatus === "FAILED");
+  const hasAppeared = item.participationStatus === "APPEARED" || isSubmitted;
+
+  let resultState = "pending";
+  let resultStatus = "Pending";
+  if (isPublished) {
+    resultState = "published";
+    resultStatus = result.resultStatus === "PASSED" ? "Passed" : "Failed";
+  } else if (result && !isSubmitted) {
+    resultStatus = "Not submitted";
+  } else if (hasAppeared) {
+    resultState = "not-imported";
+  }
+
+  const score = isPublished ? result.marksObtained : undefined;
+  const percentage =
+    isPublished && totalMarks > 0
+      ? Math.round((result.marksObtained / totalMarks) * 100)
+      : undefined;
+
+  let statusLabel = "Upcoming";
+  let statusTone = "blue";
+  if (isPublished) {
+    statusLabel = "Completed";
+    statusTone = "green";
+  } else if (windowState === "open") {
+    statusLabel = "Available";
+    statusTone = "green";
+  } else if (windowState === "expired") {
+    statusLabel = "Closed";
+    statusTone = "neutral";
+  }
+
+  const deadlineLabel =
+    windowState === "open"
+      ? `Ends ${formatDate(end)}`
+      : windowState === "expired"
+        ? `Ended ${formatDate(end)}`
+        : `Starts ${formatDate(start)}`;
+
+  const mentorName =
+    exam.createdBy && typeof exam.createdBy === "object"
+      ? exam.createdBy.fullName
+      : null;
+
+  const category = exam.category || "domain";
+
+  return {
+    id: exam._id || item.assignmentId,
+    name: exam.name || "Examination",
+    subject: exam.subject || "General",
+    mentor: mentorName || "Assigned Mentor",
+    mentorRole: "Mentor",
+    category,
+    categories: ["all", category],
+    description: exam.description || "Assigned online assessment hosted on Unstop.",
+    startDate: formatDate(start),
+    endDate: formatDate(end),
+    window:
+      start && end
+        ? `${formatDate(start)} - ${formatDate(end)}`
+        : "Schedule not set",
+    startMs: start?.getTime() ?? 0,
+    endMs: end?.getTime() ?? 0,
+    assignedAt: toDate(item.assignedAt),
+    duration: exam.duration ? `${exam.duration} minutes` : "Duration not set",
+    totalMarks,
+    passingMarks: exam.passingMarks ?? 0,
+    assessmentUrl: exam.unstopLink || "",
+    isAvailable,
+    attemptStatus: isSubmitted
+      ? "Submitted"
+      : hasAppeared
+        ? "Appeared"
+        : "Not attempted",
+    statusLabel,
+    statusTone,
+    deadlineState: windowState,
+    deadlineLabel,
+    resultState,
+    resultStatus,
+    result: isPublished ? resultStatus : undefined,
+    score,
+    percentage,
+    resultPublishedOn: result?.importedAt
+      ? formatDate(toDate(result.importedAt))
+      : undefined,
+    submissionDate: result?.submittedAt
+      ? formatDate(toDate(result.submittedAt))
+      : undefined,
+  };
+};
+
+// open/upcoming first (soonest deadline first), closed ones last
+const sortByDeadline = (first, second) => {
+  const firstClosed = first.deadlineState === "expired";
+  const secondClosed = second.deadlineState === "expired";
+  if (firstClosed !== secondClosed) return firstClosed ? 1 : -1;
+  return firstClosed ? second.endMs - first.endMs : first.endMs - second.endMs;
+};
+
+const buildStatistics = (exams) => {
+  const total = exams.length;
+  const upcoming = exams.filter((e) => e.deadlineState === "upcoming").length;
+  const available = exams.filter((e) => e.isAvailable).length;
+  const completed = exams.filter((e) => e.resultState === "published").length;
+  const progress = (value) => (total ? Math.round((value / total) * 100) : 0);
+
+  return [
+    {
+      id: "assigned",
+      label: "Assigned",
+      value: total,
+      note: "Mentor-assigned exams",
+      icon: "clipboard",
+      tone: "blue",
+      progress: total ? 100 : 0,
+    },
+    {
+      id: "upcoming",
+      label: "Upcoming",
+      value: upcoming,
+      note: "Not started yet",
+      icon: "clock",
+      tone: "amber",
+      progress: progress(upcoming),
+    },
+    {
+      id: "available",
+      label: "Available now",
+      value: available,
+      note: "Open on Unstop",
+      icon: "monitor",
+      tone: "purple",
+      progress: progress(available),
+    },
+    {
+      id: "completed",
+      label: "Results published",
+      value: completed,
+      note: "Imported by mentor",
+      icon: "check",
+      tone: "green",
+      progress: progress(completed),
+    },
+  ];
+};
+
+const buildDeadlines = (exams) =>
+  exams
+    .filter((exam) => exam.deadlineState !== "expired" && exam.endMs)
+    .sort((first, second) => first.endMs - second.endMs)
+    .slice(0, 5)
+    .map((exam) => {
+      const end = new Date(exam.endMs);
+      const daysLeft = Math.ceil((exam.endMs - Date.now()) / DAY_MS);
+      return {
+        id: exam.id,
+        name: exam.name,
+        detail: `${exam.subject} · ${exam.duration}`,
+        tone: daysLeft <= 3 ? "amber" : "blue",
+        month: end.toLocaleDateString("en-IN", { month: "short" }),
+        day: end.toLocaleDateString("en-IN", { day: "2-digit" }),
+        remaining: remainingLabel(end),
+      };
+    });
+
+const buildNotifications = (exams) => {
+  const items = [];
+  exams.forEach((exam) => {
+    if (exam.resultState === "published") {
+      items.push({
+        id: `result-${exam.id}`,
+        tone: "result",
+        title: "Result published",
+        description: `${exam.name}: ${exam.resultStatus} (${exam.score}/${exam.totalMarks}).`,
+        date: exam.resultPublishedOn ?? "",
+        sortKey: exam.endMs,
+      });
+    }
+    if (exam.isAvailable) {
+      items.push({
+        id: `available-${exam.id}`,
+        tone: "available",
+        title: "Examination is open",
+        description: `${exam.name} is live on Unstop until ${exam.endDate}.`,
+        date: exam.startDate,
+        sortKey: exam.startMs,
+      });
+    }
+    if (exam.deadlineState !== "expired" && exam.endMs) {
+      const daysLeft = Math.ceil((exam.endMs - Date.now()) / DAY_MS);
+      if (daysLeft <= 3) {
+        items.push({
+          id: `deadline-${exam.id}`,
+          tone: "deadline",
+          title: "Deadline approaching",
+          description: `${exam.name} closes on ${exam.endDate}.`,
+          date: exam.endDate,
+          sortKey: exam.endMs,
+        });
+      }
+    }
+    if (exam.assignedAt) {
+      items.push({
+        id: `assigned-${exam.id}`,
+        tone: "assignment",
+        title: "New examination assigned",
+        description: `${exam.name} was assigned by ${exam.mentor}.`,
+        date: formatDate(exam.assignedAt),
+        sortKey: exam.assignedAt.getTime(),
+      });
+    }
+  });
+  return items.sort((first, second) => second.sortKey - first.sortKey).slice(0, 8);
+};
+
+/* ------------------------------------------------------------------ */
+/* Presentational components                                           */
+/* ------------------------------------------------------------------ */
+
 const StatusBadge = ({ tone = "neutral", children, icon: Icon, dot = true }) => (
   <span className={`ex-badge ex-badge--${tone}`}>
     {Icon ? (
@@ -148,8 +413,7 @@ const DeadlineIndicator = ({ exam, compact = false }) => {
     label: "Scheduled",
     tone: "upcoming",
   };
-  const Icon =
-    exam.deadlineState === "expired" ? CalendarX2 : CalendarClock;
+  const Icon = exam.deadlineState === "expired" ? CalendarX2 : CalendarClock;
 
   return (
     <span
@@ -281,7 +545,7 @@ const DetailsModal = ({ exam, onClose }) => (
               target="_blank"
               rel="noopener noreferrer"
             >
-              Open Unstop assessment (mock link)
+              Open Unstop assessment
               <ExternalLink size={12} strokeWidth={1.9} aria-hidden="true" />
             </a>
           </div>
@@ -303,7 +567,7 @@ const DetailsModal = ({ exam, onClose }) => (
           >
             Close
           </button>
-          {exam.isAvailable ? (
+          {exam.isAvailable && exam.assessmentUrl ? (
             <a
               className="ex-btn ex-btn--primary"
               href={exam.assessmentUrl}
@@ -318,7 +582,11 @@ const DetailsModal = ({ exam, onClose }) => (
               type="button"
               className="ex-btn ex-btn--primary"
               disabled
-              title="This examination is not available yet"
+              title={
+                exam.deadlineState === "expired"
+                  ? "This examination has closed"
+                  : "This examination is not available yet"
+              }
             >
               Start Exam on Unstop
               <ExternalLink size={14} strokeWidth={2} aria-hidden="true" />
@@ -401,7 +669,9 @@ const ResultModal = ({ exam, onClose }) => {
               <StatusBadge tone={toneKey} icon={hasScore ? CircleCheck : Hourglass}>
                 {tone.label}
               </StatusBadge>
-              {hasScore ? <strong className="ex-result-percent">{percentage}%</strong> : null}
+              {hasScore ? (
+                <strong className="ex-result-percent">{percentage}%</strong>
+              ) : null}
             </div>
 
             <p className="ex-result-message">{message}</p>
@@ -537,15 +807,31 @@ const FeaturedExamination = ({ exam, onViewDetails }) => (
           >
             View Details
           </button>
-          <a
-            className="ex-btn ex-btn--primary"
-            href={exam.assessmentUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Start Examination
-            <ExternalLink size={14} strokeWidth={2} aria-hidden="true" />
-          </a>
+          {exam.isAvailable && exam.assessmentUrl ? (
+            <a
+              className="ex-btn ex-btn--primary"
+              href={exam.assessmentUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Start Examination
+              <ExternalLink size={14} strokeWidth={2} aria-hidden="true" />
+            </a>
+          ) : (
+            <button
+              type="button"
+              className="ex-btn ex-btn--primary"
+              disabled
+              title={
+                exam.deadlineState === "expired"
+                  ? "This examination has closed"
+                  : "This examination is not available yet"
+              }
+            >
+              Start Examination
+              <ExternalLink size={14} strokeWidth={2} aria-hidden="true" />
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -694,6 +980,10 @@ const ExaminationSkeleton = () => (
   </div>
 );
 
+/* ------------------------------------------------------------------ */
+/* Page                                                                */
+/* ------------------------------------------------------------------ */
+
 const OnlineExamination = () => {
   const [activeCategory, setActiveCategory] = useState("all");
   const [detailsExam, setDetailsExam] = useState(null);
@@ -701,82 +991,89 @@ const OnlineExamination = () => {
   const [liveExams, setLiveExams] = useState([]);
   const [examLoading, setExamLoading] = useState(true);
   const [examError, setExamError] = useState("");
+  const [readNotifications, setReadNotifications] = useState([]);
 
   useEffect(() => {
     let active = true;
-    apiRequest("/api/student/exams")
-      .then((data) => {
-        if (!active) return;
-        const mapped = (data.data || []).map((item) => {
-          const exam = item.exam || {};
-          const start = exam.startDate ? new Date(exam.startDate) : null;
-          const end = exam.endDate ? new Date(exam.endDate) : null;
-          const formatDate = (date) => date
-            ? date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
-            : "Not set";
-          const now = Date.now();
-          const available = Boolean(start && end && now >= start.getTime() && now <= end.getTime());
-          return {
-            ...featuredExamination,
-            id: exam._id || item.assignmentId,
-            name: exam.name || "Examination",
-            subject: exam.subject || "General",
-            mentor: "Assigned Mentor",
-            mentorRole: "Mentor",
-            category: "domain",
-            categories: ["all", "domain"],
-            description: exam.description || "Assigned online assessment.",
-            startDate: formatDate(start),
-            endDate: formatDate(end),
-            window: start && end ? `${formatDate(start)} - ${formatDate(end)}` : "Schedule not set",
-            duration: exam.duration ? `${exam.duration} minutes` : "Duration not set",
-            totalMarks: exam.totalMarks ?? 0,
-            passingMarks: exam.passingMarks ?? 0,
-            assessmentUrl: exam.unstopLink || "",
-            isAvailable: available,
-            attemptStatus: item.participationStatus || "NOT_STARTED",
-            statusLabel: exam.status === "UPCOMING" ? "Upcoming" : "Available",
-            statusTone: exam.status === "UPCOMING" ? "blue" : "green",
-            deadlineState: available ? "open" : "upcoming",
-            deadlineLabel: available ? "Assessment open" : "Scheduled",
-            resultState: "pending",
-            resultStatus: "Pending",
-          };
-        });
-        setLiveExams(mapped);
-      })
-      .catch((error) => {
+
+    const load = async () => {
+      try {
+        // GET /api/student/exams -> { data: [{ assignmentId, participationStatus, exam }] }
+        const listResponse = await apiRequest("/api/student/exams");
+        const assignments = listResponse.data || [];
+
+        // GET /api/student/exams/:id/result -> 404 until the mentor imports results
+        const mapped = await Promise.all(
+          assignments.map(async (item) => {
+            const examId = item.exam?._id;
+            let result = null;
+            if (examId) {
+              try {
+                const resultResponse = await apiRequest(
+                  `/api/student/exams/${encodeURIComponent(examId)}/result`,
+                );
+                result = resultResponse.data || null;
+              } catch {
+                result = null; // not published yet (404) or unavailable
+              }
+            }
+            return buildExam(item, result);
+          }),
+        );
+
+        if (active) setLiveExams(mapped.sort(sortByDeadline));
+      } catch (error) {
         if (active) setExamError(error.message);
-      })
-      .finally(() => {
+      } finally {
         if (active) setExamLoading(false);
-      });
+      }
+    };
+
+    load();
     return () => {
       active = false;
     };
   }, []);
-  const [readNotifications, setReadNotifications] = useState(() =>
-    examinationNotifications
-      .filter((notification) => notification.isRead)
-      .map((notification) => notification.id),
-  );
 
   const closeDetails = useCallback(() => setDetailsExam(null), []);
   const closeResult = useCallback(() => setResultExam(null), []);
 
+  const statistics = useMemo(() => buildStatistics(liveExams), [liveExams]);
+  const deadlines = useMemo(() => buildDeadlines(liveExams), [liveExams]);
+  const notifications = useMemo(() => buildNotifications(liveExams), [liveExams]);
+
+  const categoryTabs = useMemo(
+    () =>
+      examinationCategories.map((category) => ({
+        ...category,
+        count:
+          category.id === "all"
+            ? liveExams.length
+            : liveExams.filter((exam) => exam.categories.includes(category.id))
+                .length,
+      })),
+    [liveExams],
+  );
+
   const visibleExams = useMemo(() => {
-    const allExams = liveExams;
-    if (activeCategory === "all") return allExams;
-    return allExams.filter((exam) => exam.categories.includes(activeCategory));
+    if (activeCategory === "all") return liveExams;
+    return liveExams.filter((exam) => exam.categories.includes(activeCategory));
   }, [activeCategory, liveExams]);
 
-  const featuredVisible = visibleExams.some(
-    (exam) => exam.id === featuredExamination.id,
+  // Featured = the exam that is open right now, otherwise the next upcoming one
+  const featuredExam = useMemo(
+    () =>
+      visibleExams.find((exam) => exam.isAvailable) ??
+      visibleExams.find((exam) => exam.deadlineState === "upcoming") ??
+      null,
+    [visibleExams],
   );
+
   const otherAssignments = visibleExams.filter(
-    (exam) => exam.id !== featuredExamination.id,
+    (exam) => exam.id !== featuredExam?.id,
   );
-  const unreadCount = examinationNotifications.filter(
+
+  const unreadCount = notifications.filter(
     (notification) => !readNotifications.includes(notification.id),
   ).length;
 
@@ -826,7 +1123,7 @@ const OnlineExamination = () => {
               className="ex-metrics"
               aria-label="Examination overview"
             >
-              {examinationStatistics.map((metric, index) => {
+              {statistics.map((metric, index) => {
                 const Icon = overviewIcons[metric.icon];
                 return (
                   <Reveal as="div" index={index} key={metric.id}>
@@ -912,7 +1209,7 @@ const OnlineExamination = () => {
               <div className="ex-main-column">
                 <Reveal as="div" index={3} className="ex-list-toolbar">
                   <div className="ex-tabs" role="tablist" aria-label="Examination categories">
-                    {examinationCategories.map((category) => (
+                    {categoryTabs.map((category) => (
                       <button
                         className={`ex-tab${activeCategory === category.id ? " is-active" : ""}`}
                         type="button"
@@ -928,7 +1225,7 @@ const OnlineExamination = () => {
                   </div>
                   <div className="ex-sort-note">
                     <SlidersHorizontal size={13} strokeWidth={1.8} aria-hidden="true" />
-                    Total <strong>{examinationCategories[0].count}</strong>
+                    Total <strong>{liveExams.length}</strong>
                     <span aria-hidden="true">·</span>
                     Sorted by deadline
                   </div>
@@ -940,10 +1237,10 @@ const OnlineExamination = () => {
                   role="tabpanel"
                   aria-label={`${activeCategory} examinations`}
                 >
-                  {featuredVisible ? (
+                  {featuredExam ? (
                     <Reveal as="div" index={0}>
                       <FeaturedExamination
-                        exam={featuredExamination}
+                        exam={featuredExam}
                         onViewDetails={setDetailsExam}
                       />
                     </Reveal>
@@ -962,7 +1259,7 @@ const OnlineExamination = () => {
                           <h2 id="ex-other-title">
                             {activeCategory === "all"
                               ? "Other examinations"
-                              : `${examinationCategories.find((category) => category.id === activeCategory)?.label}`}
+                              : `${categoryTabs.find((category) => category.id === activeCategory)?.label}`}
                           </h2>
                         </div>
                         <span className="ex-section-count">
@@ -1009,7 +1306,7 @@ const OnlineExamination = () => {
                     <div>
                       <h2 id="ex-notifications-title">Activity &amp; Notifications</h2>
                       <span className="ex-panel-subtitle">
-                        Today{unreadCount > 0 ? ` · ${unreadCount} unread` : ""}
+                        {unreadCount > 0 ? `${unreadCount} unread` : "All caught up"}
                       </span>
                     </div>
                     <span className="ex-panel-head-icon" aria-hidden="true">
@@ -1020,7 +1317,7 @@ const OnlineExamination = () => {
                       className="ex-mark-read"
                       onClick={() =>
                         setReadNotifications(
-                          examinationNotifications.map((notification) => notification.id),
+                          notifications.map((notification) => notification.id),
                         )
                       }
                       disabled={unreadCount === 0}
@@ -1029,33 +1326,39 @@ const OnlineExamination = () => {
                     </button>
                   </div>
 
-                  <ul className="ex-notification-list">
-                    {examinationNotifications.map((notification, index) => {
-                      const isRead = readNotifications.includes(notification.id);
-                      const Icon = notificationIcons[notification.tone] ?? Bell;
-                      return (
-                        <Reveal
-                          as="li"
-                          index={index}
-                          className={`ex-notification${isRead ? " is-read" : ""}`}
-                          key={notification.id}
-                        >
-                          <span
-                            className={`ex-notification-dot ex-notification-dot--${notification.tone}`}
-                            aria-hidden="true"
-                          />
-                          <span className="ex-notification-icon" aria-hidden="true">
-                            <Icon size={14} strokeWidth={1.8} />
-                          </span>
-                          <div className="ex-notification-body">
-                            <h3>{notification.title}</h3>
-                            <p>{notification.description}</p>
-                            <span className="ex-notification-date">{notification.date}</span>
-                          </div>
-                        </Reveal>
-                      );
-                    })}
-                  </ul>
+                  {notifications.length > 0 ? (
+                    <ul className="ex-notification-list">
+                      {notifications.map((notification, index) => {
+                        const isRead = readNotifications.includes(notification.id);
+                        const Icon = notificationIcons[notification.tone] ?? Bell;
+                        return (
+                          <Reveal
+                            as="li"
+                            index={index}
+                            className={`ex-notification${isRead ? " is-read" : ""}`}
+                            key={notification.id}
+                          >
+                            <span
+                              className={`ex-notification-dot ex-notification-dot--${notification.tone}`}
+                              aria-hidden="true"
+                            />
+                            <span className="ex-notification-icon" aria-hidden="true">
+                              <Icon size={14} strokeWidth={1.8} />
+                            </span>
+                            <div className="ex-notification-body">
+                              <h3>{notification.title}</h3>
+                              <p>{notification.description}</p>
+                              <span className="ex-notification-date">
+                                {notification.date}
+                              </span>
+                            </div>
+                          </Reveal>
+                        );
+                      })}
+                    </ul>
+                  ) : (
+                    <p className="ex-empty-note">No activity yet.</p>
+                  )}
                 </Reveal>
 
                 <Reveal
@@ -1074,29 +1377,33 @@ const OnlineExamination = () => {
                     </span>
                   </div>
 
-                  <ul className="ex-deadline-list">
-                    {upcomingDeadlines.map((deadline, index) => (
-                      <Reveal
-                        as="li"
-                        index={index}
-                        className="ex-deadline"
-                        key={deadline.id}
-                      >
-                        <div className={`ex-date-tile ex-date-tile--${deadline.tone}`}>
-                          <span>{deadline.month}</span>
-                          <strong>{deadline.day}</strong>
-                        </div>
-                        <div className="ex-deadline-body">
-                          <h3>{deadline.name}</h3>
-                          <p>{deadline.detail}</p>
-                          <span className={`ex-remaining ex-remaining--${deadline.tone}`}>
-                            {deadline.remaining}
-                            <ArrowRight size={12} strokeWidth={2} aria-hidden="true" />
-                          </span>
-                        </div>
-                      </Reveal>
-                    ))}
-                  </ul>
+                  {deadlines.length > 0 ? (
+                    <ul className="ex-deadline-list">
+                      {deadlines.map((deadline, index) => (
+                        <Reveal
+                          as="li"
+                          index={index}
+                          className="ex-deadline"
+                          key={deadline.id}
+                        >
+                          <div className={`ex-date-tile ex-date-tile--${deadline.tone}`}>
+                            <span>{deadline.month}</span>
+                            <strong>{deadline.day}</strong>
+                          </div>
+                          <div className="ex-deadline-body">
+                            <h3>{deadline.name}</h3>
+                            <p>{deadline.detail}</p>
+                            <span className={`ex-remaining ex-remaining--${deadline.tone}`}>
+                              {deadline.remaining}
+                              <ArrowRight size={12} strokeWidth={2} aria-hidden="true" />
+                            </span>
+                          </div>
+                        </Reveal>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="ex-empty-note">No upcoming deadlines.</p>
+                  )}
                 </Reveal>
               </aside>
             </div>
