@@ -10,6 +10,16 @@ const formatSubmissionDate = (date) => {
     : parsedDate.toLocaleString();
 };
 
+const formatStage = (stage) =>
+  ({
+    APPLIED: "Submitted",
+    ASSESSMENT: "Assessment",
+    INTERVIEW_SCHEDULED: "Interview Scheduled",
+    PROBATION: "Probation",
+    SELECTED: "Selected",
+    REJECTED: "Rejected",
+  })[stage] ?? stage;
+
 const ApplicationTracking = () => {
   const navigate = useNavigate();
   const [applications, setApplications] = useState(null);
@@ -26,21 +36,15 @@ const ApplicationTracking = () => {
         }
         setApplications([{
           applicationId: data.application._id,
-          societyName: data.application.societyName || data.application.domain,
-          domain: data.application.domain,
-          status: (data.stage || data.application.stage || "APPLIED").replaceAll("_", " "),
+          societyName: data.application.societyName,
+          position: data.application.position || "Position unavailable",
+          status: formatStage(data.stage),
           submittedAt: data.application.createdAt,
           student: data.application.student,
         }]);
       })
       .catch((error) => {
-        if (!active) return;
-        if (error.status === 401) {
-          navigate("/login", { replace: true });
-          return;
-        }
-        setLoadError(error.message);
-        setApplications([]);
+        if (active) setLoadError(error.message);
       });
     return () => {
       active = false;
@@ -73,7 +77,7 @@ const ApplicationTracking = () => {
         <header className="society-tracking-heading">
           <p className="society-eyebrow">Your submissions</p>
           <h1>Application Tracking</h1>
-          <p>Track the current stage and details of your society application.</p>
+          <p>Review the application status saved to your account.</p>
         </header>
 
         {loadError && (

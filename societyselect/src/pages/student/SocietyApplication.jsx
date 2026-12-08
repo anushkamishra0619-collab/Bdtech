@@ -2,14 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { apiRequest } from "../../utils/api";
 import { societiesData } from "../../data/societiesData";
 import {
-  academicInformationData,
-  studentData,
-} from "../../data/studentProfileData";
-import {
-  createApplicationRecord,
-  getApplications,
-  hasDuplicateApplication,
-  saveApplication,
   validateApplication,
 } from "../../data/applicationService";
 import {
@@ -32,6 +24,16 @@ const daysUntilDeadline = (deadline) => {
   return Math.ceil((closingDate - today) / (1000 * 60 * 60 * 24));
 };
 
+const getApplicationStageLabel = (stage) =>
+  ({
+    APPLIED: "Submitted",
+    ASSESSMENT: "Assessment",
+    INTERVIEW_SCHEDULED: "Interview Scheduled",
+    PROBATION: "Probation",
+    SELECTED: "Selected",
+    REJECTED: "Rejected",
+  })[stage] ?? stage;
+
 const availablePositionCount = (society) =>
   (society.details?.availablePositions ?? []).reduce(
     (total, position) => total + (position.openings ?? 0),
@@ -47,30 +49,27 @@ const createEmptyApplicationForm = () => ({
   confirmed: false,
 });
 
-const getStudentApplicationDetails = () => ({
-  fullName: studentData.name ?? "",
-  studentNumber: studentData.studentId ?? "",
-  branch: academicInformationData.branch ?? studentData.branch ?? "",
-  academicYear: academicInformationData.academicYear ?? studentData.academicYear ?? "",
-  currentSemester: academicInformationData.currentSemester ?? "",
-  yearAndSemester: [
-    academicInformationData.academicYear ?? studentData.academicYear,
-    academicInformationData.currentSemester,
-  ]
-    .filter(Boolean)
-    .join(" · "),
-  currentCgpa: academicInformationData.currentCgpa ?? "",
+const getStudentApplicationDetails = (profile) => ({
+  fullName: profile?.fullName ?? "",
+  studentNumber: profile?.studentNumber ?? "",
+  branch: profile?.branch ?? "",
+  domain: profile?.domain ?? "",
+  yearAndSemester: profile?.year ?? "",
 });
 
 const getCurrentApplicationStatus = (society, applications, studentNumber) =>
   applications.find(
     (application) =>
-      application.societyId === society.id &&
-      application.student?.studentNumber === studentNumber,
-  )?.status ?? society.applicationStatus ?? "Not Applied";
+      (application.societyId === society.id ||
+        application.societyName === society.name) &&
+      (!studentNumber ||
+        !application.student?.studentNumber ||
+        application.student.studentNumber === studentNumber),
+  )?.status ?? "Not Applied";
 
 const SocietyApplicationForm = ({
   society,
+  studentProfile,
   formData,
   fieldErrors,
   submissionError,
@@ -80,17 +79,13 @@ const SocietyApplicationForm = ({
   onSubmit,
 }) => {
   const positions = society.details?.availablePositions ?? [];
-  const student = getStudentApplicationDetails();
+  const student = getStudentApplicationDetails(studentProfile);
   const studentFields = [
     { name: "fullName", label: "Full Name", value: student.fullName },
     { name: "studentNumber", label: "Student Number", value: student.studentNumber },
     { name: "branch", label: "Branch", value: student.branch },
-    { name: "yearAndSemester", label: "Year and Semester", value: student.yearAndSemester },
-    {
-      name: "currentCgpa",
-      label: "Current CGPA",
-      value: student.currentCgpa ? `${student.currentCgpa} / 10` : "",
-    },
+    { name: "domain", label: "Domain", value: student.domain },
+    { name: "yearAndSemester", label: "Year", value: student.yearAndSemester },
   ];
 
   const handleChange = (event) => {
@@ -187,7 +182,7 @@ const SocietyApplicationForm = ({
         <form className="society-application-form" onSubmit={onSubmit} noValidate>
           <h2 className="society-application-section-title">Student Details</h2>
           <p className="society-application-demo-note">
-            Student details are shown from the current demonstration profile. Please verify them before submitting.
+            Student details are taken from your account profile.
           </p>
 
           {submissionError && (
@@ -232,6 +227,7 @@ const SocietyApplicationForm = ({
               <textarea
                 name="motivation"
                 rows="5"
+                maxLength={1000}
                 value={formData.motivation}
                 onChange={handleChange}
                 aria-invalid={Boolean(fieldErrors.motivation)}
@@ -243,7 +239,7 @@ const SocietyApplicationForm = ({
               <div className="society-application-field-meta">
                 {renderError("motivation")}
                 <span id="application-motivation-help" aria-live="polite">
-                  {formData.motivation.length}/600 · minimum 50 characters
+                  {formData.motivation.length}/1000 · minimum 20 characters
                 </span>
               </div>
             </label>
@@ -590,7 +586,8 @@ const SocietyApplication = () => {
   const [societies, setSocieties] = useState(societiesData);
   const [societyDataError, setSocietyDataError] = useState("");
   const [applications, setApplications] = useState([]);
-  const [storageError, setStorageError] = useState("");
+  const [apiError, setApiError] = useState("");
+  const [studentProfile, setStudentProfile] = useState(null);
   const [applicationForm, setApplicationForm] = useState({
     position: "",
     motivation: "",
@@ -604,25 +601,45 @@ const SocietyApplication = () => {
   const [submissionError, setSubmissionError] = useState("");
   const [submissionResult, setSubmissionResult] = useState(null);
   const [notice, setNotice] = useState("");
-  const studentDetails = getStudentApplicationDetails();
+  const studentDetails = getStudentApplicationDetails(studentProfile);
 
   useEffect(() => {
     let active = true;
+    apiRequest("/api/profile/me")
+      .then((data) => {
+        if (!active) return;
+        if (!data.user) throw new Error("Your profile could not be loaded.");
+        setStudentProfile(data.user);
+      })
+      .catch((error) => {
+        if (active) setApiError(error.message);
+      });
     apiRequest("/api/application/my-status")
       .then((data) => {
         if (!active) return;
-        setApplications(data.hasApplied && data.application ? [{
-          applicationId: data.application._id,
-          societyId: data.application.domain,
-          societyName: data.application.societyName,
-          position: applicationForm.position,
-          status: data.stage,
-          submittedAt: data.application.createdAt,
-          student: data.application.student,
-        }] : []);
+        const application = data.application;
+        setApplications(
+          data.hasApplied && application
+            ? [
+                {
+                  applicationId: application._id,
+                  societyId:
+                    societiesData.find(
+                      (society) => society.name === application.societyName,
+                    )?.id ?? "",
+                  societyName: application.societyName,
+                  position: application.position ?? "",
+                  status: getApplicationStageLabel(application.stage),
+                  stage: application.stage,
+                  submittedAt: application.createdAt,
+                  student: application.student,
+                },
+              ]
+            : [],
+        );
       })
       .catch((error) => {
-        if (active) setStorageError(error.message);
+        if (active) setApiError(error.message);
       });
     return () => {
       active = false;
@@ -657,28 +674,10 @@ const SocietyApplication = () => {
 
   const activeSocieties = societies.filter((society) => society.isActive !== false);
   const openSocieties = activeSocieties.filter((society) => society.isOpen);
-  const currentStudentApplications = applications.filter(
-    (application) =>
-      application.student?.studentNumber === studentDetails.studentNumber,
-  );
-  const myApplications = new Set([
-    ...societies
-    .filter(
-      (society) =>
-        society.applicationStatus &&
-        society.applicationStatus !== "Not Applied",
-    )
-      .map((society) => society.id),
-    ...currentStudentApplications.map((application) => application.societyId),
-  ]).size;
-  const inReview = new Set([
-    ...societies
-      .filter((society) => society.applicationStatus === "In Review")
-      .map((society) => society.id),
-    ...currentStudentApplications
-      .filter((application) => application.status === "In Review")
-      .map((application) => application.societyId),
-  ]).size;
+  const myApplications = applications.length;
+  const inReview = applications.filter((application) =>
+    ["APPLIED", "ASSESSMENT", "INTERVIEW_SCHEDULED"].includes(application.stage),
+  ).length;
   const closingThisWeek = openSocieties.filter((society) => {
     const daysRemaining = daysUntilDeadline(society.deadline);
     return daysRemaining >= 0 && daysRemaining <= 7;
@@ -720,6 +719,10 @@ const SocietyApplication = () => {
     setActiveView("details");
   };
   const openApplication = (society) => {
+    if (!studentProfile) {
+      setNotice("Your profile must load before you can apply.");
+      return;
+    }
     if (society.isActive === false) {
       setNotice("This society is currently inactive.");
       return;
@@ -732,15 +735,12 @@ const SocietyApplication = () => {
       setNotice("There are no positions available for this society.");
       return;
     }
-    if (
-      getCurrentApplicationStatus(
-        society,
-        applications,
-        studentDetails.studentNumber,
-      ) !== "Not Applied" ||
-      hasDuplicateApplication(applications, society.id, studentDetails.studentNumber)
-    ) {
-      setNotice("An application for this society has already been recorded.");
+    if (applications.length > 0) {
+      setNotice(
+        applications[0].societyName === society.name
+          ? "Your application for this society has already been recorded."
+          : `You already have an application at ${applications[0].societyName}.`,
+      );
       return;
     }
     setSelectedSociety(society);
@@ -795,6 +795,10 @@ const SocietyApplication = () => {
       setSubmissionError("There are no positions available for this society.");
       return;
     }
+    if (!studentProfile) {
+      setSubmissionError("Your profile could not be loaded. Please reload and try again.");
+      return;
+    }
 
     setSelectedSociety(latestSociety);
     const errors = validateApplication({
@@ -810,7 +814,8 @@ const SocietyApplication = () => {
         method: "POST",
         body: {
           societyName: latestSociety.name,
-          domain: latestSociety.category || latestSociety.name,
+          domain: studentDetails.domain,
+          position: applicationForm.position,
           whyJoin: applicationForm.motivation,
           experience: applicationForm.relevantSkills,
           githubUrl: applicationForm.githubUrl,
@@ -821,18 +826,16 @@ const SocietyApplication = () => {
         applicationId: data.application._id,
         societyId: latestSociety.id,
         societyName: data.application.societyName,
-        position: applicationForm.position,
-        status: data.application.stage,
+        position: data.application.position || applicationForm.position,
+        status: getApplicationStageLabel(data.application.stage),
+        stage: data.application.stage,
         submittedAt: data.application.createdAt,
         student: studentDetails,
       };
-      setApplications((current) => [
-        ...current.filter((item) => item.societyId !== latestSociety.id),
-        application,
-      ]);
+      setApplications([application]);
       setSubmissionResult(application);
       setSubmissionError("");
-      setStorageError("");
+      setApiError("");
     } catch (error) {
       setSubmissionError(
         error instanceof Error ? error.message : "The application could not be saved.",
@@ -886,9 +889,9 @@ const SocietyApplication = () => {
         <a
           className="society-navbar-profile"
           href="/student/profile"
-          aria-label={`Profile for ${studentData.name}`}
+          aria-label={`Profile for ${studentProfile?.fullName ?? "student"}`}
         >
-          {studentData.avatarInitial}
+          {studentProfile?.fullName?.trim()?.[0]?.toUpperCase() ?? "S"}
         </a>
         <button
           className={`society-navbar-toggle${isMenuOpen ? " is-open" : ""}`}
@@ -904,9 +907,9 @@ const SocietyApplication = () => {
         </button>
       </header>
 
-      {storageError && (
+      {apiError && (
         <p className="society-application-submit-error society-application-storage-error" role="alert">
-          {storageError}
+          {apiError}
         </p>
       )}
       {societyDataError && (
@@ -918,6 +921,7 @@ const SocietyApplication = () => {
       {activeView === "application" && selectedSociety ? (
         <SocietyApplicationForm
           society={selectedSociety}
+          studentProfile={studentProfile}
           formData={applicationForm}
           fieldErrors={fieldErrors}
           submissionError={submissionError}

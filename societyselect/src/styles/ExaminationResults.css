@@ -1388,3 +1388,11 @@
     transition: none !important;
   }
 }
+.res-load-error {
+  margin: 1rem 0;
+  border: 1px solid #fecaca;
+  border-radius: 0.75rem;
+  padding: 0.85rem 1rem;
+  background: #fef2f2;
+  color: #b91c1c;
+}

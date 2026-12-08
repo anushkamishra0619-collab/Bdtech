@@ -1,219 +1,99 @@
-import {Sparkles,RefreshCw,Target,TrendingUp,Star,BookOpen,Lightbulb,CheckCircle2,ArrowRight,
-  Compass,} from "lucide-react";
+import { useState } from "react";
+import { RefreshCw, Sparkles } from "lucide-react";
+import { apiRequest } from "../../utils/api.js";
 import "./AIRecommendationsStudent.css";
+
+const asList = (value) => (Array.isArray(value) ? value : []);
+
 function AIRecommendationStudent() {
-  const societies = [
-    {
-      name: "Coding Club",
-      shortName: "CC",
-      category: "Programming Society",
-      match: 89,
-      members: 150,
-      description:
-        "Practice coding, participate in competitions and strengthen your problem-solving skills.",
-      skills: ["DSA", "Competitive Coding", "Problem Solving"],
-      interest: 88,
-      skillsMatch: 93,
-      activityMatch: 86,
-      growthMatch: 90,
-      insight: [
-        "Your programming foundation matches the club's requirements.",
-        "Helps improve problem-solving and algorithmic thinking.",
-        "Offers opportunities for peer learning and coding events.",
-      ],
-      icon: Target,
-    },
-  ];
+  const [society, setSociety] = useState("");
+  const [analysis, setAnalysis] = useState(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState("");
 
-  const highestMatch = Math.max(...societies.map((s) => s.match));
-  const strongMatches = societies.filter((s) => s.match >= 85).length;
-  const averageMatch = Math.round(
-    societies.reduce((total, s) => total + s.match, 0) /
-      societies.length
-  );
+  const runAnalysis = async (event) => {
+    event.preventDefault();
+    const societyName = society.trim();
+    if (!societyName) {
+      setError("Enter a society name to run the skill match.");
+      return;
+    }
 
-  const handleRefresh = () => {
-    console.log("Refresh society recommendations");
+    setIsLoading(true);
+    setError("");
+    setAnalysis(null);
+    try {
+      const response = await apiRequest("/api/application/skills/match", {
+        method: "POST",
+        body: { society: societyName },
+      });
+      setAnalysis(response.result ?? response.data ?? response);
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
+  const result = analysis && typeof analysis === "object" ? analysis : {};
+  const score =
+    result.match_score ?? result.matchScore ?? result.score ?? result.similarity;
+  const matchedSkills = asList(result.matched_skills ?? result.matchedSkills);
+  const missingSkills = asList(result.missing_skills ?? result.missingSkills);
+
   return (
-    <div className="air-page">
-      <main className="air-content">
-        <header className="air-header">
-          <div>
-            <div className="air-eyebrow">
-              <Sparkles size={15} />
-              INTELLIGENT STUDENT INSIGHTS
+    <main className="air-api-page">
+      <header className="air-api-header">
+        <div>
+          <p><Sparkles size={15} /> INTELLIGENT STUDENT INSIGHTS</p>
+          <h1>AI Society Recommendations</h1>
+          <span>Compare your saved profile skills with a society’s requirements.</span>
+        </div>
+      </header>
+
+      <form className="air-api-form" onSubmit={runAnalysis}>
+        <label>
+          <span>Society name</span>
+          <input
+            value={society}
+            onChange={(event) => setSociety(event.target.value)}
+            placeholder="For example, Big Data Centre of Excellence"
+            maxLength={120}
+          />
+        </label>
+        <button type="submit" disabled={isLoading}>
+          <RefreshCw size={17} />
+          {isLoading ? "Analyzing..." : "Refresh insights"}
+        </button>
+      </form>
+
+      {error && <p className="air-api-error" role="alert">{error}</p>}
+
+      {analysis && (
+        <section className="air-api-result" aria-live="polite">
+          <h2>Skill match for {society.trim()}</h2>
+          {score != null && Number.isFinite(Number(score)) && (
+            <p className="air-api-score">{Number(score).toFixed(1)}% match</p>
+          )}
+          {matchedSkills.length > 0 && (
+            <div>
+              <h3>Matching skills</h3>
+              <ul>{matchedSkills.map((skill) => <li key={String(skill)}>{String(skill)}</li>)}</ul>
             </div>
-            <h1>AI Society Recommendations</h1>
-          </div>
-
-          <button className="air-refresh-btn" onClick={handleRefresh}>
-            <RefreshCw size={18} />
-            Refresh Insights
-          </button>
-        </header>
-
-        <section className="air-stats-grid">
-          <div className="air-stat-card">
-            <p>Total Recommended Societies</p>
-            <h2>{societies.length}</h2>
-            <span>Societies matched with your profile</span>
-          </div>
-
-          <div className="air-stat-card">
-            <p>Strong Matches</p>
-            <h2>{strongMatches}</h2>
-            <span>High compatibility with your interests</span>
-          </div>
-
-          <div className="air-stat-card">
-            <p>Other Recommended</p>
-            <h2>{societies.length - strongMatches}</h2>
-            <span>Explore and grow your skills</span>
-          </div>
-
-          <div className="air-stat-card">
-            <p>Average Match Score</p>
-            <h2>{averageMatch}%</h2>
-            <span>Across recommended societies</span>
-          </div>
+          )}
+          {missingSkills.length > 0 && (
+            <div>
+              <h3>Skills to develop</h3>
+              <ul>{missingSkills.map((skill) => <li key={String(skill)}>{String(skill)}</li>)}</ul>
+            </div>
+          )}
+          <details>
+            <summary>Full analysis response</summary>
+            <pre>{JSON.stringify(analysis, null, 2)}</pre>
+          </details>
         </section>
-
-        <section className="air-recommendations-container">
-          <div className="air-section-title">
-            <h2>Society Recommendations</h2>
-          </div>
-
-          <div className="air-society-list">
-            {societies.map((society, index) => {
-              const Icon = society.icon;
-
-              return (
-                <article className="air-society-card" key={index}>
-                  <div className="air-society-heading">
-                    <div className="air-society-profile">
-                      <div className="air-society-avatar">
-                        <Icon size={22} />
-                      </div>
-
-                      <div>
-                        <h3>{society.name}</h3>
-                        <div className="air-society-meta">
-                          {society.category}
-                          <span>•</span>
-                          {society.members} Members
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="air-match-badge">
-                      <Star size={15} />
-                      {society.match}% Match
-                    </div>
-                  </div>
-
-                  <div className="air-society-metrics">
-                    <div className="air-overall-score">
-                      <span>Match Score</span>
-                      <strong>{society.match}%</strong>
-                    </div>
-
-                    <div className="air-metric">
-                      <div className="air-metric-label">
-                        <Target size={15} />
-                        <span>Skills Match</span>
-                        <strong>{society.skillsMatch}%</strong>
-                      </div>
-
-                      <div className="air-progress-track">
-                        <div
-                          className="air-progress-fill"
-                          style={{ width: `${society.skillsMatch}%` }}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="air-metric">
-                      <div className="air-metric-label">
-                        <BookOpen size={15} />
-                        <span>Interest</span>
-                        <strong>{society.interest}%</strong>
-                      </div>
-
-                      <div className="air-progress-track">
-                        <div
-                          className="air-progress-fill"
-                          style={{ width: `${society.interest}%` }}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="air-metric">
-                      <div className="air-metric-label">
-                        <TrendingUp size={15} />
-                        <span>Activities</span>
-                        <strong>{society.activityMatch}%</strong>
-                      </div>
-
-                      <div className="air-progress-track">
-                        <div
-                          className="air-progress-fill"
-                          style={{ width: `${society.activityMatch}%` }}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="air-metric">
-                      <div className="air-metric-label">
-                        <Compass size={15} />
-                        <span>Growth</span>
-                        <strong>{society.growthMatch}%</strong>
-                      </div>
-
-                      <div className="air-progress-track">
-                        <div
-                          className="air-progress-fill"
-                          style={{ width: `${society.growthMatch}%` }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="air-insight-box">
-                    <div className="air-insight-heading">
-                      <Lightbulb size={18} />
-                      <strong>AI Insight</strong>
-                    </div>
-
-                    <p className="air-insight-summary">
-                      {society.description}
-                    </p>
-
-                    <ul>
-                      {society.insight.map((item, i) => (
-                        <li key={i}>
-                          <CheckCircle2 size={15} />
-                          <span>{item}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  <div className="air-society-footer">
-                    <div className="air-skills">
-                      {society.skills.map((skill, i) => (
-                        <span key={i}>{skill}</span>
-                      ))}
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        </section>
-      </main>
-    </div>
+      )}
+    </main>
   );
 }
 

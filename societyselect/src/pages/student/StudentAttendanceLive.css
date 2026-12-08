@@ -1,0 +1,45 @@
+.student-active-attendance {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 1rem 0;
+  border: 1px solid #bfdbfe;
+  border-radius: 0.9rem;
+  padding: 1rem 1.25rem;
+  background: #eff6ff;
+}
+
+.student-active-attendance h2,
+.student-active-attendance p {
+  margin: 0;
+}
+
+.student-active-attendance p {
+  margin-top: 0.25rem;
+  color: #475569;
+}
+
+.student-active-attendance button {
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 0.65rem;
+  padding: 0.7rem 0.9rem;
+  background: #2563eb;
+  color: white;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.student-active-attendance button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+@media (max-width: 640px) {
+  .student-active-attendance {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
