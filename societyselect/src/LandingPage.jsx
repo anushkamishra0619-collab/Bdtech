@@ -2,6 +2,8 @@ import { Link } from "react-router-dom";
 import { useEffect, useRef } from "react";
 import DirectionHover from "./Components/DirectionHover";
 import StepCoverflowCarousel from "./Components/StepCoverflowCarousel";
+import { useSadewaScroll } from "./utils/useSadewaScroll";
+import "./styles/SadewaScroll.css";
 
 const steps = [
   {
@@ -48,7 +50,10 @@ const features = [
 ];
 
 function LandingPage() {
+  const landingRef = useRef(null);
   const featureRef = useRef(null);
+
+  useSadewaScroll(landingRef);
 
   useEffect(() => {
     const section = featureRef.current;
@@ -75,7 +80,7 @@ function LandingPage() {
   }, []);
 
   return (
-    <div className="landing-wrapper">
+    <div className="landing-wrapper" ref={landingRef}>
       <main className="landing-container">
         <header className="landing-navbar">
           <Link to="/" className="brand">
@@ -93,7 +98,13 @@ function LandingPage() {
         </header>
 
         <section className="hero-section" id="home">
-          <div className="hero-circle-wrapper" aria-hidden="true">
+          <div
+            className="hero-circle-wrapper"
+            aria-hidden="true"
+            data-sadewa-reveal="hero-dome"
+            data-sadewa-mount="true"
+            data-sadewa-parallax="hero-circle"
+          >
             <div className="hero-circle-dome"></div>
             <div className="hero-circle-rotator">
               <div className="hero-circle-ring ring-main"></div>
@@ -101,35 +112,96 @@ function LandingPage() {
               <div className="hero-circle-ring ring-accent"></div>
             </div>
           </div>
-          <div className="hero-content">
+          <div className="hero-content" data-sadewa-parallax="hero-content">
             <h1 className="animate-hero-title hero-heading">
-              <DirectionHover title="Beyond Marks." />
+              <span
+                className="sadewa-line-reveal"
+                data-sadewa-reveal="slide-x"
+                data-sadewa-mount="true"
+                style={{ "--sadewa-delay": "0.1s" }}
+              >
+                <DirectionHover title="Beyond Marks." />
+              </span>
               <br />
-              <DirectionHover title="Beyond Interviews." />
+              <span
+                className="sadewa-line-reveal"
+                data-sadewa-reveal="slide-x"
+                data-sadewa-mount="true"
+                style={{ "--sadewa-delay": "0.22s" }}
+              >
+                <DirectionHover title="Beyond Interviews." />
+              </span>
               <br />
-              <DirectionHover title="Discover Real Potential." />
+              <span
+                className="sadewa-line-reveal"
+                data-sadewa-reveal="slide-x"
+                data-sadewa-mount="true"
+                style={{ "--sadewa-delay": "0.34s" }}
+              >
+                <DirectionHover title="Discover Real Potential." />
+              </span>
             </h1>
 
-            <Link to="/register" className="primary-button">
-              Begin Your Journey
-            </Link>
+            <span
+              className="sadewa-inline-reveal"
+              data-sadewa-reveal="slide-x"
+              data-sadewa-mount="true"
+              style={{ "--sadewa-delay": "0.46s" }}
+            >
+              <Link to="/register" className="primary-button">
+                Begin Your Journey
+              </Link>
+            </span>
           </div>
         </section>
 
         <section className="intro-section" id="how-it-works">
-          <span className="eyebrow">YOUR JOURNEY STARTS HERE</span>
+          <span
+            className="eyebrow"
+            data-sadewa-reveal="slide-x"
+            style={{ "--sadewa-delay": "0s" }}
+          >
+            YOUR JOURNEY STARTS HERE
+          </span>
           <h2 className="hero-heading">
-            <DirectionHover title="Your talent is more than" />
+            <span
+              className="sadewa-line-reveal"
+              data-sadewa-reveal="slide-x"
+              style={{ "--sadewa-delay": "0.1s" }}
+            >
+              <DirectionHover title="Your talent is more than" />
+            </span>
             <br />
-            <DirectionHover title="what's written on paper." />
+            <span
+              className="sadewa-line-reveal"
+              data-sadewa-reveal="slide-x"
+              style={{ "--sadewa-delay": "0.2s" }}
+            >
+              <DirectionHover title="what's written on paper." />
+            </span>
           </h2>
-          <p className="intro-description">
+          <p
+            className="intro-description"
+            data-sadewa-reveal="slide-x"
+            style={{ "--sadewa-delay": "0.28s" }}
+          >
             Socia brings students, mentors, and college
             societies together to make recruitment more meaningful,
             transparent, and focused on real-world abilities.
           </p>
 
-          <StepCoverflowCarousel steps={steps} />
+          <div
+            className="sadewa-parallax-layer"
+            data-sadewa-parallax="y"
+            data-sadewa-speed="26"
+          >
+            <div
+              data-sadewa-reveal="scale-in"
+              style={{ "--sadewa-delay": "0.18s" }}
+            >
+              <StepCoverflowCarousel steps={steps} />
+            </div>
+          </div>
         </section>
         <section
           className="feature-section"
@@ -137,11 +209,26 @@ function LandingPage() {
           ref={featureRef}
         >
           <div className="feature-header">
-            <span className="eyebrow">WHAT MAKES US DIFFERENT</span>
-            <h2>A better way to discover potential.</h2>
+            <span
+              className="eyebrow"
+              data-sadewa-reveal="slide-x"
+              style={{ "--sadewa-delay": "0s" }}
+            >
+              WHAT MAKES US DIFFERENT
+            </span>
+            <h2
+              data-sadewa-reveal="slide-x"
+              style={{ "--sadewa-delay": "0.12s" }}
+            >
+              A better way to discover potential.
+            </h2>
           </div>
 
-          <div className="feature-infographic">
+          <div
+            className="feature-infographic sadewa-parallax-layer"
+            data-sadewa-parallax="y"
+            data-sadewa-speed="20"
+          >
             <svg
               className="feature-path-svg"
               viewBox="0 0 1120 430"
@@ -206,25 +293,59 @@ function LandingPage() {
         </section>
 
         <section className="quote-section">
-          <span className="eyebrow">OUR PHILOSOPHY</span>
-          <h2>
-            Great potential cannot always
+          <span
+            className="eyebrow"
+            data-sadewa-reveal="slide-x"
+            style={{ "--sadewa-delay": "0s" }}
+          >
+            OUR PHILOSOPHY
+          </span>
+          <h2 data-sadewa-reveal="slide-up" style={{ "--sadewa-delay": "0.1s" }}>
+            <span
+              className="sadewa-drift-line"
+              data-sadewa-parallax="x-left"
+              data-sadewa-speed="36"
+            >
+              Great potential cannot always
+            </span>
             <br />
-            be measured by marks alone.
+            <span
+              className="sadewa-drift-line"
+              data-sadewa-parallax="x-right"
+              data-sadewa-speed="36"
+            >
+              be measured by marks alone.
+            </span>
           </h2>
         </section>
 
         <section className="about-section" id="about">
-          <div className="about-content">
-            <span className="eyebrow">ABOUT SOCIETYSELECT</span>
-            <h2>
+          <div
+            className="about-content sadewa-parallax-layer"
+            data-sadewa-parallax="y"
+            data-sadewa-speed="22"
+          >
+            <span
+              className="eyebrow"
+              data-sadewa-reveal="slide-x"
+              style={{ "--sadewa-delay": "0s" }}
+            >
+              ABOUT SOCIETYSELECT
+            </span>
+            <h2
+              data-sadewa-reveal="slide-x"
+              style={{ "--sadewa-delay": "0.12s" }}
+            >
               Your journey deserves
               <br />
               a more <em>meaningful</em>
               <br />
               beginning.
             </h2>
-            <p>
+            <p
+              data-sadewa-reveal="slide-x"
+              style={{ "--sadewa-delay": "0.24s" }}
+            >
               Traditional recruitment often focuses on examination
               scores and interviews. But talent goes beyond that.
               Socia creates a complete ecosystem where
@@ -232,7 +353,13 @@ function LandingPage() {
               receive mentorship, and demonstrate consistent growth.
             </p>
           </div>
-          <div className="about-image">
+          <div
+            className="about-image"
+            data-sadewa-reveal="image-reveal"
+            data-sadewa-parallax="y"
+            data-sadewa-speed="-22"
+            style={{ "--sadewa-delay": "0.15s" }}
+          >
             <img
               src="https://images.unsplash.com/photo-1523240795612-9a054b0db644?w=900&auto=format&fit=crop&q=85"
               alt="College students learning and collaborating"
@@ -242,34 +369,68 @@ function LandingPage() {
         </section>
 
         <section className="final-cta">
-          <span className="eyebrow light-eyebrow">
+          <span
+            className="eyebrow light-eyebrow"
+            data-sadewa-reveal="slide-x"
+            style={{ "--sadewa-delay": "0s" }}
+          >
             YOUR NEXT CHAPTER STARTS NOW
           </span>
-          <h2>
+          <h2
+            data-sadewa-reveal="slide-up"
+            style={{ "--sadewa-delay": "0.1s" }}
+          >
             Don't just apply.
             <br />
             Show what you can do.
           </h2>
-          <p>
+          <p
+            data-sadewa-reveal="slide-up"
+            style={{ "--sadewa-delay": "0.2s" }}
+          >
             Find your community. Build your skills. Make your potential count.
           </p>
-          <Link to="/register" className="cta-light-button">
-            Get Started Today
-          </Link>
+          <span
+            className="sadewa-inline-reveal"
+            data-sadewa-reveal="slide-up"
+            style={{ "--sadewa-delay": "0.3s" }}
+          >
+            <Link to="/register" className="cta-light-button">
+              Get Started Today
+            </Link>
+          </span>
         </section>
 
         <footer className="landing-footer">
-          <Link to="/" className="brand">
+          <Link
+            to="/"
+            className="brand"
+            data-sadewa-reveal="slide-up"
+            style={{ "--sadewa-delay": "0s" }}
+          >
             <img src="/logo.jpeg" alt="Socia" />
           </Link>
-          <p>Beyond Marks. Beyond Interviews. Discover Real Potential.</p>
-          <div className="footer-links">
+          <p
+            data-sadewa-reveal="slide-up"
+            style={{ "--sadewa-delay": "0.08s" }}
+          >
+            Beyond Marks. Beyond Interviews. Discover Real Potential.
+          </p>
+          <div
+            className="footer-links"
+            data-sadewa-reveal="slide-up"
+            style={{ "--sadewa-delay": "0.16s" }}
+          >
             <a href="#home">Home</a>
             <a href="#features">Features</a>
             <a href="#about">About</a>
             <Link to="/login">Login</Link>
           </div>
-          <span className="copyright">
+          <span
+            className="copyright"
+            data-sadewa-reveal="slide-up"
+            style={{ "--sadewa-delay": "0.22s" }}
+          >
             © 2026 Socia. All rights reserved.
           </span>
         </footer>

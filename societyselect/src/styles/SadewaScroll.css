@@ -1,0 +1,151 @@
+/* =====================================================
+   SADEWA-INSPIRED LENIS SCROLL & REVEAL ANIMATIONS
+   Scoped to LandingPage without altering existing UI
+===================================================== */
+
+/* Allow Lenis to control smooth inertial scroll without fighting CSS scroll-behavior */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+
+html.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+
+html.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+
+/* Inline wrappers that preserve exact inline layout & button hover transitions */
+.sadewa-line-reveal,
+.sadewa-inline-reveal,
+.landing-wrapper span.eyebrow[data-sadewa-reveal] {
+  display: inline-block;
+  vertical-align: top;
+}
+
+.feature-header .eyebrow[data-sadewa-reveal] {
+  display: block;
+}
+
+/* Base scroll-reveal states (Sadewa spring-like cubic-bezier(0.22, 1, 0.36, 1)) */
+[data-sadewa-reveal] {
+  will-change: opacity, transform;
+  transition-property: opacity, transform;
+  transition-duration: 0.9s;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: var(--sadewa-delay, 0s);
+}
+
+/* Horizontal slide-in reveal (matches Sadewa text/card x: 20px -> 0, opacity: 0 -> 1) */
+[data-sadewa-reveal="slide-x"] {
+  opacity: 0;
+  transform: translate3d(24px, 0, 0);
+}
+
+[data-sadewa-reveal="slide-x"].is-sadewa-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+/* Vertical rise reveal */
+[data-sadewa-reveal="slide-up"] {
+  opacity: 0;
+  transform: translate3d(0, 26px, 0);
+}
+
+[data-sadewa-reveal="slide-up"].is-sadewa-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+/* Scale-settle reveal (matches Sadewa card scale entrance) */
+[data-sadewa-reveal="scale-in"] {
+  opacity: 0;
+  transform: translate3d(0, 20px, 0) scale(0.96);
+}
+
+[data-sadewa-reveal="scale-in"].is-sadewa-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+/* Hero dome subtle scale-down entrance (Sadewa 17ucbvi pattern) */
+.hero-circle-wrapper[data-sadewa-reveal="hero-dome"] {
+  opacity: 0;
+  transform: translate3d(-50%, -50%, 0) scale(1.14);
+  transition-duration: 1.05s;
+}
+
+.hero-circle-wrapper[data-sadewa-reveal="hero-dome"].is-sadewa-visible {
+  opacity: 1;
+  transform: translate3d(-50%, calc(-50% + var(--sadewa-y, 0px)), 0)
+    scale(var(--sadewa-scale, 1));
+}
+
+.hero-circle-wrapper[data-sadewa-reveal="hero-dome"].is-sadewa-settled {
+  transition: none;
+}
+
+/* Sadewa-style image reveal (clip-path curtain + inner img scale settle; transform reserved for parallax) */
+.about-image[data-sadewa-reveal="image-reveal"] {
+  overflow: hidden;
+  border-radius: 30px;
+  opacity: 0;
+  clip-path: inset(14% 0% 0% 0% round 30px);
+  transform: translate3d(0, var(--sadewa-y, 0px), 0);
+  will-change: opacity, clip-path, transform;
+  transition-property: opacity, clip-path;
+  transition-duration: 1s;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: var(--sadewa-delay, 0.12s);
+}
+
+.about-image[data-sadewa-reveal="image-reveal"] img {
+  transform: scale(1.1);
+  transition: transform 1.2s cubic-bezier(0.22, 1, 0.36, 1)
+    var(--sadewa-delay, 0.12s);
+}
+
+.about-image[data-sadewa-reveal="image-reveal"].is-sadewa-visible {
+  opacity: 1;
+  clip-path: inset(0% 0% 0% 0% round 30px);
+}
+
+.about-image[data-sadewa-reveal="image-reveal"].is-sadewa-visible img {
+  transform: scale(1);
+}
+
+/* Scroll-linked parallax layers (smoothly driven via Lenis RAF CSS custom properties) */
+.hero-content[data-sadewa-parallax="hero-content"] {
+  transform: translate3d(0, var(--sadewa-y, 0px), 0);
+  opacity: var(--sadewa-opacity, 1);
+  will-change: transform, opacity;
+}
+
+.sadewa-parallax-layer {
+  transform: translate3d(var(--sadewa-x, 0px), var(--sadewa-y, 0px), 0);
+  will-change: transform;
+}
+
+/* Horizontal scroll-drift lines inside quote section (Sadewa GzlbTX3VA pattern) */
+.sadewa-drift-line {
+  display: inline-block;
+  transform: translate3d(var(--sadewa-x, 0px), 0, 0);
+  will-change: transform;
+}
+
+/* Preserve reduced-motion accessibility */
+@media (prefers-reduced-motion: reduce) {
+  [data-sadewa-reveal],
+  [data-sadewa-reveal] img,
+  .sadewa-parallax-layer,
+  .sadewa-drift-line {
+    opacity: 1 !important;
+    transform: none !important;
+    clip-path: none !important;
+    transition: none !important;
+    will-change: auto !important;
+  }
+}
