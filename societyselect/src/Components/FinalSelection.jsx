@@ -1,181 +1,157 @@
 
-import React, { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import MentorSidebar from "./MentorSidebar";
 import { navigateTo } from "../utils/navigation";
+import LoadingPage from "./LoadingPage.jsx";
+import { apiRequest } from "../utils/api.js";
 import "./FinalSelection.css";
 
-const initialCandidates = [
-  {
-    id: 1,
-    name: "Aarav Sharma",
-    role: "Frontend Developer",
-    branch: "B.Tech CSE, 3rd Year",
-    skills: "React • TypeScript • UI/UX",
-    score: 9.6,
-    status: "Selected",
-    initials: "AS",
-    scores: {
-      technical: 9.5,
-      communication: 9.7,
-      problemSolving: 9.6,
-      behavior: 9.5,
-    },
-    highlights: [
-      "Excellent technical skills in React",
-      "Strong communication skills",
-      "Completed all assigned tasks",
-      "Active in society activities",
-    ],
-    recommendation:
-      "Aarav is a top performer with excellent skills and consistent progress. Recommend for final selection.",
-    activity: "Project submission evaluated - Score: 9.5/10",
-  },
-  {
-    id: 2,
-    name: "Sneha Gupta",
-    role: "UI/UX Designer",
-    branch: "B.Tech CSE",
-    skills: "Figma • Design • Creativity",
-    score: 9.2,
-    status: "Selected",
-    initials: "SG",
-    scores: {
-      technical: 9.3,
-      communication: 9.4,
-      problemSolving: 9.0,
-      behavior: 9.2,
-    },
-    highlights: [
-      "Creative and user-focused designs",
-      "Good communication skills",
-      "Consistent task completion",
-      "Excellent design portfolio",
-    ],
-    recommendation:
-      "Sneha demonstrates strong design ability and consistent performance. Recommended for selection.",
-    activity: "Interview evaluation completed - Score: 9.4/10",
-  },
-  {
-    id: 3,
-    name: "Rahul Singh",
-    role: "AI/ML Developer",
-    branch: "B.Tech CSE",
-    skills: "Python • Machine Learning",
-    score: 8.9,
-    status: "Waitlisted",
-    initials: "RS",
-    scores: {
-      technical: 9.2,
-      communication: 8.5,
-      problemSolving: 9.0,
-      behavior: 8.9,
-    },
-    highlights: [
-      "Good machine learning knowledge",
-      "Strong problem-solving ability",
-      "Needs improvement in communication",
-      "Good project contribution",
-    ],
-    recommendation:
-      "Rahul has strong technical potential. Consider waitlisting while reviewing available positions.",
-    activity: "Technical assessment completed - Score: 9.2/10",
-  },
-  {
-    id: 4,
-    name: "Priya Verma",
-    role: "Backend Developer",
-    branch: "B.Tech CSE",
-    skills: "Django • APIs • Databases",
-    score: 8.7,
-    status: "Pending",
-    initials: "PV",
-    scores: {
-      technical: 8.8,
-      communication: 8.6,
-      problemSolving: 8.9,
-      behavior: 8.5,
-    },
-    highlights: [
-      "Good backend development skills",
-      "Understands API development",
-      "Regular task submissions",
-      "Good database knowledge",
-    ],
-    recommendation:
-      "Priya has demonstrated good backend skills. A final mentor review is recommended.",
-    activity: "Backend project review completed - Score: 8.8/10",
-  },
-  {
-    id: 5,
-    name: "Karan Mehta",
-    role: "Full Stack Developer",
-    branch: "B.Tech CSE",
-    skills: "MERN • Node.js • Express",
-    score: 8.4,
-    status: "Pending",
-    initials: "KM",
-    scores: {
-      technical: 8.5,
-      communication: 8.2,
-      problemSolving: 8.6,
-      behavior: 8.3,
-    },
-    highlights: [
-      "Understands full-stack development",
-      "Good JavaScript fundamentals",
-      "Participates in team activities",
-      "Can improve project consistency",
-    ],
-    recommendation:
-      "Karan has good development fundamentals. Review his overall project contribution before making a decision.",
-    activity: "Full-stack project evaluated - Score: 8.5/10",
-  },
-  {
-    id: 6,
-    name: "Meera Kapoor",
-    role: "Frontend Developer",
-    branch: "B.Tech IT",
-    skills: "JavaScript • CSS • React",
-    score: 7.9,
-    status: "Pending",
-    initials: "MK",
-    scores: {
-      technical: 8.0,
-      communication: 7.8,
-      problemSolving: 8.1,
-      behavior: 7.7,
-    },
-    highlights: [
-      "Good frontend fundamentals",
-      "Shows willingness to learn",
-      "Needs more practice with React",
-      "Participates in team discussions",
-    ],
-    recommendation:
-      "Meera shows learning potential. Consider her progress and project quality before making a decision.",
-    activity: "Probation review updated",
-  },
-];
+const statusLabels = {
+  APPLICANT: "Pending",
+  ON_PROBATION: "On Probation",
+  SELECTED: "Selected",
+  REJECTED: "Rejected",
+};
+
+const decisionStatuses = {
+  Selected: "SELECTED",
+  "On Probation": "ON_PROBATION",
+  Rejected: "REJECTED",
+};
 
 const statusClass = (status) =>
-  status.toLowerCase().replace(/\s+/g, "-");
+  status === "On Probation"
+    ? "waitlisted"
+    : status.toLowerCase().replace(/\s+/g, "-");
+
+const formatScore = (score) =>
+  Number.isFinite(score) ? score.toFixed(1) : "—";
+
+const formatLabel = (value) => String(value || "").replace(/_/g, " ");
+
+const toCandidate = (candidate, student) => {
+  const interview = candidate.interview || {};
+  const evaluationScores = interview.scores || {};
+  const skills = Array.isArray(student?.skills) ? student.skills : [];
+  const overallScore =
+    interview.score !== null && interview.score !== undefined
+      ? interview.score / 10
+      : candidate.taskAverageScore !== null &&
+          candidate.taskAverageScore !== undefined
+        ? candidate.taskAverageScore / 10
+        : null;
+  const submittedTasks = student?.taskSummary?.submitted;
+  const totalTasks = student?.taskSummary?.total;
+  const highlights = [
+    interview.decision
+      ? `Interview decision: ${formatLabel(interview.decision)}`
+      : `Interview status: ${formatLabel(candidate.interviewStatus || "NOT_SCHEDULED")}`,
+    Number.isFinite(candidate.taskAverageScore)
+      ? `Average task score: ${candidate.taskAverageScore}/100`
+      : "No graded task scores available",
+    Number.isFinite(submittedTasks) && Number.isFinite(totalTasks)
+      ? `${submittedTasks} of ${totalTasks} tasks submitted`
+      : "",
+    skills.length ? `Skills: ${skills.join(", ")}` : "",
+  ].filter(Boolean);
+  const branch = [candidate.branch, candidate.year && `${candidate.year} Year`]
+    .filter(Boolean)
+    .join(", ");
+
+  return {
+    id: String(candidate.studentId),
+    name: candidate.fullName || "Student",
+    role: candidate.domain || "Candidate",
+    branch: branch || "Branch not provided",
+    skills: skills.length ? skills.join(" · ") : "No skills listed",
+    score: overallScore,
+    status: statusLabels[candidate.probationStatus] || "Pending",
+    initials: (candidate.fullName || "S")
+      .split(/\s+/)
+      .map((part) => part[0])
+      .join("")
+      .slice(0, 2)
+      .toUpperCase(),
+    scores: {
+      technical: evaluationScores.technical ?? null,
+      communication: evaluationScores.communication ?? null,
+      problemSolving: evaluationScores.problemSolving ?? null,
+      behavior: evaluationScores.confidence ?? null,
+    },
+    highlights,
+    recommendation:
+      interview.feedback ||
+      (interview.decision
+        ? `Interview decision recorded as ${formatLabel(interview.decision)}.`
+        : "No mentor recommendation has been recorded yet."),
+    activity: interview.evaluatedAt
+      ? `Interview evaluation saved on ${new Date(
+          interview.evaluatedAt
+        ).toLocaleDateString()}.`
+      : "No interview evaluation has been saved yet.",
+  };
+};
 
 function FinalSelection() {
-  const [candidates, setCandidates] = useState(() => {
-    try {
-      const savedCandidates = window.sessionStorage.getItem("mentor-final-selection");
-      return savedCandidates ? JSON.parse(savedCandidates) : initialCandidates;
-    } catch {
-      return initialCandidates;
-    }
-  });
+  const [candidates, setCandidates] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [retryCount, setRetryCount] = useState(0);
   const [activeTab, setActiveTab] = useState("Top Candidates");
-  const [selectedId, setSelectedId] = useState(1);
+  const [selectedId, setSelectedId] = useState("");
   const [search, setSearch] = useState("");
   const [decision, setDecision] = useState("Selected");
   const [filterOpen, setFilterOpen] = useState(false);
   const [message, setMessage] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [savingDecision, setSavingDecision] = useState(false);
   const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    let active = true;
+
+    const loadCandidates = async () => {
+      setLoading(true);
+      setLoadError("");
+      try {
+        const [interviewResponse, studentResponse] = await Promise.all([
+          apiRequest("/api/interviews"),
+          apiRequest("/api/mentor/students"),
+        ]);
+        if (!Array.isArray(interviewResponse.candidates)) {
+          throw new Error("The server returned an invalid candidate list.");
+        }
+
+        const students = Array.isArray(studentResponse.students)
+          ? studentResponse.students
+          : [];
+        const studentsById = new Map(
+          students.map((student) => [String(student._id), student])
+        );
+        const loadedCandidates = interviewResponse.candidates
+          .filter((candidate) =>
+            studentsById.has(String(candidate.studentId))
+          )
+          .map((candidate) =>
+            toCandidate(candidate, studentsById.get(String(candidate.studentId)))
+          );
+
+        if (active) {
+          setCandidates(loadedCandidates);
+          setSelectedId(loadedCandidates[0]?.id || "");
+        }
+      } catch (requestError) {
+        if (active) setLoadError(requestError.message);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    loadCandidates();
+    return () => {
+      active = false;
+    };
+  }, [retryCount]);
 
   const selectedCandidate = candidates.find(
     (candidate) => candidate.id === selectedId
@@ -186,10 +162,12 @@ function FinalSelection() {
 
     if (activeTab === "Selected") {
       result = result.filter((c) => c.status === "Selected");
-    } else if (activeTab === "Waitlisted") {
-      result = result.filter((c) => c.status === "Waitlisted");
+    } else if (activeTab === "On Probation") {
+      result = result.filter((c) => c.status === "On Probation");
     } else if (activeTab === "Pending Review") {
       result = result.filter((c) => c.status === "Pending");
+    } else if (activeTab === "Rejected") {
+      result = result.filter((c) => c.status === "Rejected");
     }
 
     if (search.trim()) {
@@ -203,14 +181,16 @@ function FinalSelection() {
     }
 
     if (activeTab === "Top Candidates") {
-      result.sort((a, b) => b.score - a.score);
+      result.sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
     }
 
     return result;
   }, [candidates, activeTab, search]);
 
-  const totalApplicants = 48;
-  const shortlisted = 24;
+  const totalApplicants = candidates.length;
+  const probationCount = candidates.filter(
+    (c) => c.status === "On Probation"
+  ).length;
   const selectedCount = candidates.filter(
     (c) => c.status === "Selected"
   ).length;
@@ -218,33 +198,36 @@ function FinalSelection() {
     (c) => c.status === "Pending"
   ).length;
 
-  const handleConfirmDecision = () => {
-    if (!selectedCandidate) return;
+  const handleConfirmDecision = async () => {
+    if (!selectedCandidate || savingDecision) return;
 
-    setCandidates((previous) => {
-      const updatedCandidates = previous.map((candidate) =>
-        candidate.id === selectedId
-          ? { ...candidate, status: decision }
-          : candidate
+    setSavingDecision(true);
+    setMessage("");
+    setActionError("");
+    try {
+      const response = await apiRequest(
+        `/api/mentor/students/${encodeURIComponent(selectedCandidate.id)}/status`,
+        {
+          method: "PATCH",
+          body: { probationStatus: decisionStatuses[decision] },
+        }
       );
-
-      try {
-        window.sessionStorage.setItem(
-          "mentor-final-selection",
-          JSON.stringify(updatedCandidates)
-        );
-      } catch {
-        // Selection state remains available for the current page session.
+      if (!response.student) {
+        throw new Error("The server did not confirm the candidate status update.");
       }
-
-      return updatedCandidates;
-    });
-
-    setMessage(
-      `${selectedCandidate.name} has been marked as ${decision}.`
-    );
-
-    setTimeout(() => setMessage(""), 3500);
+      setCandidates((previous) =>
+        previous.map((candidate) =>
+          candidate.id === selectedCandidate.id
+            ? { ...candidate, status: statusLabels[response.student.probationStatus] }
+            : candidate
+        )
+      );
+      setMessage(`${selectedCandidate.name} has been marked as ${decision}.`);
+    } catch (requestError) {
+      setActionError(requestError.message);
+    } finally {
+      setSavingDecision(false);
+    }
   };
 
   const chooseCandidate = (candidate) => {
@@ -253,12 +236,15 @@ function FinalSelection() {
       candidate.status === "Pending" ? "Selected" : candidate.status
     );
     setMessage("");
+    setActionError("");
   };
 
   const visibleCandidates = filteredCandidates.slice(
     (page - 1) * 5,
     page * 5
   );
+
+  if (loading) return <LoadingPage />;
 
   return (
     <div className="fs-layout">
@@ -300,9 +286,9 @@ function FinalSelection() {
             <div className="fs-stat-card green">
               <div className="fs-stat-icon">✓</div>
               <div>
-                <span>Shortlisted</span>
-                <strong>{shortlisted}</strong>
-                <small>↑ +8%</small>
+                <span>On Probation</span>
+                <strong>{probationCount}</strong>
+                <small>On probation</small>
               </div>
             </div>
 
@@ -334,8 +320,9 @@ function FinalSelection() {
                   "Top Candidates",
                   "All Candidates",
                   "Selected",
-                  "Waitlisted",
+                  "On Probation",
                   "Pending Review",
+                  "Rejected",
                 ].map((tab) => (
                   <button
                     key={tab}
@@ -347,7 +334,7 @@ function FinalSelection() {
                   >
                     {tab === "Top Candidates" && "🏆 "}
                     {tab === "Selected" && "✓ "}
-                    {tab === "Waitlisted" && "⌛ "}
+                    {tab === "On Probation" && "⌛ "}
                     {tab}
                   </button>
                 ))}
@@ -376,7 +363,7 @@ function FinalSelection() {
 
                   {filterOpen && (
                     <div className="fs-filter-menu">
-                      {["All Candidates", "Selected", "Waitlisted", "Pending Review"].map(
+                      {["All Candidates", "Selected", "On Probation", "Pending Review", "Rejected"].map(
                         (tab) => (
                           <button
                             key={tab}
@@ -396,6 +383,17 @@ function FinalSelection() {
               </div>
 
               <div className="fs-candidate-list">
+                {loadError && (
+                  <div className="fs-feedback-message" role="alert">
+                    {loadError}
+                    <button
+                      type="button"
+                      onClick={() => setRetryCount((count) => count + 1)}
+                    >
+                      Retry
+                    </button>
+                  </div>
+                )}
                 {visibleCandidates.map((candidate, index) => (
                   <button
                     key={candidate.id}
@@ -417,13 +415,13 @@ function FinalSelection() {
                     </div>
 
                     <div className="fs-candidate-score">
-                      <strong>{candidate.score.toFixed(1)} / 10</strong>
+                      <strong>{formatScore(candidate.score)} / 10</strong>
                       <small>Overall Score</small>
                     </div>
 
                     <span className={`fs-status ${statusClass(candidate.status)}`}>
                       {candidate.status === "Selected" && "✓ "}
-                      {candidate.status === "Waitlisted" && "⌛ "}
+                      {candidate.status === "On Probation" && "⌛ "}
                       {candidate.status === "Pending" && "◷ "}
                       {candidate.status}
                     </span>
@@ -432,7 +430,9 @@ function FinalSelection() {
 
                 {visibleCandidates.length === 0 && (
                   <div className="fs-empty">
-                    No candidates found. Try another search.
+                    {loadError
+                      ? "Candidates could not be loaded."
+                      : "No candidates found. Try another search."}
                   </div>
                 )}
               </div>
@@ -481,7 +481,7 @@ function FinalSelection() {
 
                   <div className="fs-overall-score">
                     <span>⭐ Overall Score</span>
-                    <strong>{selectedCandidate.score.toFixed(1)} / 10</strong>
+                    <strong>{formatScore(selectedCandidate.score)} / 10</strong>
                   </div>
                 </div>
 
@@ -507,11 +507,11 @@ function FinalSelection() {
                         <div
                           className="fs-score-ring"
                           style={{
-                            "--score": `${selectedCandidate.score * 10}%`,
+                            "--score": `${(selectedCandidate.score || 0) * 10}%`,
                           }}
                         >
                           <div>
-                            <strong>{selectedCandidate.score.toFixed(1)}</strong>
+                            <strong>{formatScore(selectedCandidate.score)}</strong>
                             <span>/ 10</span>
                           </div>
                         </div>
@@ -521,12 +521,12 @@ function FinalSelection() {
                             ["Technical Skills", selectedCandidate.scores.technical, "purple"],
                             ["Communication", selectedCandidate.scores.communication, "blue"],
                             ["Problem Solving", selectedCandidate.scores.problemSolving, "orange"],
-                            ["Overall Behavior", selectedCandidate.scores.behavior, "green"],
+                            ["Confidence", selectedCandidate.scores.behavior, "green"],
                           ].map(([label, score, color]) => (
                             <div key={label}>
                               <span className={`fs-dot ${color}`} />
                               <span>{label}</span>
-                              <strong>{score.toFixed(1)}</strong>
+                              <strong>{formatScore(score)}</strong>
                             </div>
                           ))}
                         </div>
@@ -556,12 +556,15 @@ function FinalSelection() {
                         onChange={(e) => setDecision(e.target.value)}
                       >
                         <option value="Selected">✓ Select for Society</option>
-                        <option value="Waitlisted">⌛ Add to Waitlist</option>
+                        <option value="On Probation">⌛ Move to Probation</option>
                         <option value="Rejected">✕ Reject Candidate</option>
                       </select>
 
-                      <button onClick={handleConfirmDecision}>
-                        ✓ Confirm Decision
+                      <button
+                        onClick={handleConfirmDecision}
+                        disabled={savingDecision}
+                      >
+                        {savingDecision ? "Saving..." : "✓ Confirm Decision"}
                       </button>
                     </div>
                   </div>
@@ -569,6 +572,11 @@ function FinalSelection() {
                   {message && (
                     <div className="fs-feedback-message" role="status">
                       {message}
+                    </div>
+                  )}
+                  {actionError && (
+                    <div className="fs-feedback-message" role="alert">
+                      {actionError}
                     </div>
                   )}
 
@@ -582,14 +590,8 @@ function FinalSelection() {
 
                     <div className="fs-activity-item">
                       <span className="fs-activity-dot" />
-                      <small>Today, 11:30 AM</small>
+                      <small>Interview activity</small>
                       <p>{selectedCandidate.activity}</p>
-                    </div>
-
-                    <div className="fs-activity-item">
-                      <span className="fs-activity-dot secondary" />
-                      <small>Yesterday</small>
-                      <p>Candidate evaluation updated by mentor</p>
                     </div>
                   </div>
                 </div>

@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import {
   CalendarCheck,
-  CalendarClock,
   CalendarDays,
   ChartNoAxesCombined,
   ClipboardList,
@@ -215,18 +214,6 @@ const StudentSidebar = () => {
         >
           <CalendarDays size={18} strokeWidth={1.7} aria-hidden="true" />
           <span>Attendance Calendar</span>
-        </NavLink>
-        <NavLink
-          className={({ isActive }) =>
-            `student-sidebar-link${isActive ? " active" : ""}`
-          }
-          end
-          aria-label="Leave Request"
-          title={isCollapsed ? "Leave Request" : undefined}
-          to="/student/leave-request"
-        >
-          <CalendarClock size={18} strokeWidth={1.7} aria-hidden="true" />
-          <span>Leave Request</span>
         </NavLink>
       </div>
     </nav>
