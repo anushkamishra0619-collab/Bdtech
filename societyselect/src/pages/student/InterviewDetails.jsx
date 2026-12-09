@@ -68,6 +68,25 @@ const reminderIcons = {
   message: MessageSquare,
 };
 
+const parseValidDate = (value) => {
+  if (!value) return null;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
+const deriveDisplayStatus = (interview, stage) => {
+  if (interview?.resultPublished && interview?.decision) {
+    return "Completed";
+  }
+  if (parseValidDate(interview?.scheduledAt)) {
+    return "Scheduled";
+  }
+  if (stage === "INTERVIEW_SCHEDULED") {
+    return "Scheduled";
+  }
+  return "Awaiting Feedback";
+};
+
 const StatusBadge = ({ status }) => {
   const Icon = statusIcons[status] ?? Info;
   return (
@@ -367,14 +386,19 @@ const InterviewDetails = () => {
 
   if (!interviewData && !interviewError) return <LoadingPage />;
 
-  const interview = interviewData?.interview;
-  const scheduledDate = interview?.scheduledAt ? new Date(interview.scheduledAt) : null;
+  const interview = interviewData?.interview || null;
+  const scheduledDate = parseValidDate(interview?.scheduledAt);
+  const isOffline = interview?.mode === "OFFLINE";
+  const societyLabel =
+    [interviewData?.societyName, interviewData?.domain].filter(Boolean).join(" · ") || "Society";
+  const displayStatus = deriveDisplayStatus(interview, interviewData?.stage);
+
   const liveUpcomingInterview = scheduledDate
     ? {
         ...upcomingInterview,
         id: "application-interview",
-        society: interviewData.societyName || interviewData.domain || "Society",
-        status: "Scheduled",
+        society: societyLabel,
+        status: displayStatus,
         round: "Interview",
         date: {
           month: scheduledDate.toLocaleString("en-US", { month: "short" }).toUpperCase(),
@@ -387,10 +411,10 @@ const InterviewDetails = () => {
           hour: "2-digit",
           minute: "2-digit",
         }),
-        mode: interview.mode === "OFFLINE" ? "Offline" : "Online",
+        mode: isOffline ? "Offline" : "Online",
         meeting: {
-          label: interview.mode === "OFFLINE" ? "Venue" : "Meeting Link",
-          placeholder: interview.mode === "OFFLINE"
+          label: isOffline ? "Venue" : "Meeting Link",
+          placeholder: isOffline
             ? "[Venue will appear here]"
             : "[Meeting link will appear here]",
           url: interview.meetLinkOrVenue || "",
@@ -399,8 +423,8 @@ const InterviewDetails = () => {
       }
     : {
         ...upcomingInterview,
-        society: interviewData?.domain || "Society",
-        status: "Awaiting",
+        society: societyLabel,
+        status: displayStatus,
         date: {
           month: "---",
           day: "--",
@@ -411,14 +435,45 @@ const InterviewDetails = () => {
         time: "Not scheduled",
         mode: "Not scheduled",
         meeting: {
-          label: "Meeting Link",
+          label: isOffline ? "Venue" : "Meeting Link",
           placeholder: "No interview slot has been scheduled.",
           url: "",
           isActive: false,
         },
       };
 
-  const canJoin = isInterviewJoinable(liveUpcomingInterview);
+  const panelistName = interview?.panelistName?.trim();
+  const liveInterviewer = panelistName
+    ? {
+        ...interviewer,
+        name: panelistName,
+        initials: panelistName
+          .split(/\s+/)
+          .filter(Boolean)
+          .map((part) => part[0])
+          .join("")
+          .slice(0, 2)
+          .toUpperCase(),
+        rows: interviewer.rows.map((row) =>
+          row.id === "domain" && interviewData?.domain
+            ? { ...row, value: interviewData.domain }
+            : row
+        ),
+      }
+    : interviewer;
+
+  const liveInstructions = interview?.instructions
+    ? [
+        {
+          id: "backend-instruction",
+          icon: "file",
+          text: interview.instructions,
+        },
+        ...interviewInstructions,
+      ]
+    : interviewInstructions;
+
+  const canJoin = !isOffline && isInterviewJoinable(liveUpcomingInterview);
 
   const handleJoin = () => {
     if (!canJoin) return;
@@ -474,11 +529,11 @@ const InterviewDetails = () => {
               onJoin={handleJoin}
             />
             <SelectionTimeline journey={selectionJourney} />
-            <InstructionsCard instructions={interviewInstructions} />
+            <InstructionsCard instructions={liveInstructions} />
           </div>
 
           <aside className="iv-side-column" aria-label="Interview information">
-            <InterviewerCard data={interviewer} />
+            <InterviewerCard data={liveInterviewer} />
             <InterviewSummaryCard summary={interviewSummary} />
             <RemindersCard reminders={importantReminders} />
           </aside>

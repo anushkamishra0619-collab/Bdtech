@@ -57,6 +57,13 @@ function MentorDashboard() {
   }
 
   const mentorName = dashboardData.mentor.fullName;
+  const mentorInitials = mentorName
+    .trim()
+    .split(/\s+/)
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
   const students = dashboardData.studentProgress.map((student) => ({
     id: student.id,
     name: student.fullName,
@@ -105,7 +112,7 @@ function MentorDashboard() {
           </div>
           <div className="mentor-header-right">
             <div className="mentor-header-user">
-              <div className="mentor-header-avatar">AM</div>
+              <div className="mentor-header-avatar">{mentorInitials}</div>
               <div>
                 <h3>{mentorName}</h3>
               </div>

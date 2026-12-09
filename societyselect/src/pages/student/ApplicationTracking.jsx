@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { apiRequest } from "../../utils/api.js";
 import "../../styles/SocietyApplication.css";
 
@@ -20,6 +21,7 @@ const formatStage = (stage) =>
   })[stage] ?? stage;
 
 const ApplicationTracking = () => {
+  const navigate = useNavigate();
   const [applications, setApplications] = useState(null);
   const [loadError, setLoadError] = useState("");
 
@@ -47,7 +49,7 @@ const ApplicationTracking = () => {
     return () => {
       active = false;
     };
-  }, []);
+  }, [navigate]);
 
   return (
     <main className="society-listing-page society-tracking-page">
@@ -111,7 +113,7 @@ const ApplicationTracking = () => {
                     <h2>{application.societyName ?? "Society name unavailable"}</h2>
                   </div>
                   <span className="society-tracking-position">
-                    {application.position ?? "Position unavailable"}
+                    {application.domain ?? "Domain unavailable"}
                   </span>
                 </div>
                 <dl>
