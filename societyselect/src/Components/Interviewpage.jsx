@@ -69,6 +69,7 @@ const mapCandidate = (candidate) => {
     branch: [candidate.branch, candidate.year].filter(Boolean).join(" · ") || "Branch not set",
     exam: candidate.taskAverageScore,
     date: interview.scheduledAt ? new Date(interview.scheduledAt).toLocaleString() : "Not set",
+    duration: interview.duration || 30,
     mode: interview.mode ? interview.mode[0] + interview.mode.slice(1).toLowerCase() : "-",
     status,
     interviewer: interview.panelistName || "",
@@ -120,6 +121,7 @@ const Interviewpage = () => {
     id: "",
     date: "",
     time: "",
+    duration: "30",
     mode: "Online",
     interviewer: "",
     meetingLink: "",
@@ -208,6 +210,7 @@ const Interviewpage = () => {
       id: String(id),
       date: "",
       time: "",
+      duration: "30",
       mode: "Online",
       interviewer: "",
       meetingLink: "",
@@ -303,6 +306,7 @@ const Interviewpage = () => {
     const details = [
       `Socia interview: ${workflowCandidate.name}`,
       `Date and time: ${workflowCandidate.date}`,
+      `Duration: ${workflowCandidate.duration} minutes`,
       `Mode: ${workflowCandidate.mode}`,
       `Interviewer: ${workflowCandidate.interviewer || "Not specified"}`,
       workflowCandidate.meetingLink ? `Meeting link: ${workflowCandidate.meetingLink}` : "",
@@ -330,6 +334,7 @@ const Interviewpage = () => {
         method: "PATCH",
         body: {
           scheduledAt: new Date(`${schedule.date}T${schedule.time}`).toISOString(),
+          duration: Number(schedule.duration),
           mode: schedule.mode.toUpperCase(),
           panelistName: schedule.interviewer.trim(),
           meetLinkOrVenue: schedule.meetingLink.trim(),
@@ -434,6 +439,7 @@ const Interviewpage = () => {
               <div className="im-when">
                 <span>{c.date}</span>
                 <span className="im-meta">{c.mode}</span>
+                <span className="im-meta">{c.duration} minutes</span>
               </div>
 
               <span className={`im-badge status-${c.status.toLowerCase().replace(" ", "-")}`}>
@@ -728,6 +734,20 @@ const Interviewpage = () => {
                 required
                 value={schedule.time}
                 onChange={(e) => setSchedule({ ...schedule, time: e.target.value })}
+              />
+            </div>
+
+            <div className="im-field">
+              <input
+                type="number"
+                min="5"
+                max="240"
+                step="5"
+                required
+                aria-label="Interview duration in minutes"
+                placeholder="Duration in minutes"
+                value={schedule.duration}
+                onChange={(e) => setSchedule({ ...schedule, duration: e.target.value })}
               />
             </div>
 

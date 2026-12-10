@@ -75,14 +75,25 @@ const parseValidDate = (value) => {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 };
 
-const INTERVIEW_DURATION_MS = 20 * 60 * 1000;
+const DEFAULT_INTERVIEW_DURATION_MINUTES = 30;
 const JOIN_EARLY_MS = 10 * 60 * 1000;
+
+const getInterviewDurationMs = (interview) => {
+  const durationMinutes = Number(interview?.duration);
+  return (
+    (Number.isFinite(durationMinutes) && durationMinutes > 0
+      ? durationMinutes
+      : DEFAULT_INTERVIEW_DURATION_MINUTES) *
+    60 *
+    1000
+  );
+};
 
 const deriveDisplayStatus = (interview, stage, scheduledDate, now) => {
   if (interview?.resultPublished) {
     return "Completed";
   }
-  if (scheduledDate && now <= scheduledDate.getTime() + INTERVIEW_DURATION_MS) {
+  if (scheduledDate && now <= scheduledDate.getTime() + getInterviewDurationMs(interview)) {
     return "Scheduled";
   }
   if (["PROBATION", "SELECTED", "REJECTED"].includes(stage)) {
@@ -566,9 +577,7 @@ const InterviewDetails = () => {
           minute: "2-digit",
         }),
         mode: isOffline ? "Offline" : "Online",
-        duration: interview?.duration
-          ? `${interview.duration} minutes`
-          : "Not specified",
+        duration: `${Number(interview?.duration) || DEFAULT_INTERVIEW_DURATION_MINUTES} minutes`,
         meeting: {
           label: isOffline ? "Venue" : "Meeting Link",
           placeholder: interview?.meetLinkOrVenue
@@ -582,7 +591,7 @@ const InterviewDetails = () => {
           isOpen:
             now > 0 &&
             now >= scheduledDate.getTime() - JOIN_EARLY_MS &&
-            now <= scheduledDate.getTime() + INTERVIEW_DURATION_MS,
+            now <= scheduledDate.getTime() + getInterviewDurationMs(interview),
         },
       }
     : {

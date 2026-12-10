@@ -187,6 +187,7 @@ export const scheduleCandidateInterview = async (
   application.stage = "INTERVIEW_SCHEDULED";
   application.interview = {
     scheduledAt: new Date(payload.scheduledAt),
+    duration: payload.duration,
     mode: payload.mode,
     meetLinkOrVenue: meetingLink,
     panelistName: payload.panelistName || mentor.fullName,

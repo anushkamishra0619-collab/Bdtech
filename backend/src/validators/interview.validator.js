@@ -13,6 +13,13 @@ export const scheduleInterviewSchema = z.object({
   scheduledAt: z
     .string()
     .refine((val) => !Number.isNaN(Date.parse(val)), "Invalid interview date/time"),
+  duration: z.coerce
+    .number()
+    .int()
+    .min(5, "Interview duration must be at least 5 minutes")
+    .max(240, "Interview duration cannot exceed 240 minutes")
+    .optional()
+    .default(30),
   mode: z
     .string()
     .trim()
