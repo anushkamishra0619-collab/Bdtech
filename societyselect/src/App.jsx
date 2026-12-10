@@ -211,6 +211,7 @@ function AppContent() {
     case "githubAnalytics": return <StudentLayout><GitHubAnalytics /></StudentLayout>;
     case "studentPerformance": return <StudentLayout><MyPerformance /></StudentLayout>;
     case "studentNotifications": return <StudentLayout><Notifications /></StudentLayout>;
+
     case "projectReview": return <ProjectReview />;
     case "projectDetails": return <ProjectDetails />;
     case "createproject": return <CreateProject />;

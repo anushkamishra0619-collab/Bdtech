@@ -6,7 +6,7 @@
 
 .mentor-probation-content {
   max-width: 1180px;
-  margin: 0 auto;
+  margin: 0 auto 0 260px;
   padding: 2rem;
 }
 
@@ -101,6 +101,12 @@
   }
 }
 
+@media (max-width: 768px) {
+  .mentor-probation-content {
+    margin-left: 220px;
+  }
+}
+
 @media (max-width: 640px) {
   .mentor-probation-content {
     padding: 1rem;
@@ -113,5 +119,11 @@
   .mentor-probation-list li {
     grid-template-columns: 1fr;
     gap: 0.35rem;
+  }
+}
+
+@media (max-width: 600px) {
+  .mentor-probation-content {
+    margin-left: 0;
   }
 }

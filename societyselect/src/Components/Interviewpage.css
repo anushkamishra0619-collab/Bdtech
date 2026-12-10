@@ -887,6 +887,10 @@
 
 @media (max-width: 600px) {
   .im-app-shell {
-    grid-template-columns: 70px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .im-main-content {
+    grid-column: 1;
   }
 }
