@@ -1073,7 +1073,11 @@
 
 @media (max-width: 600px) {
   .pp-app-shell {
-    grid-template-columns: 70px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pp-page {
+    grid-column: 1;
   }
 }
 

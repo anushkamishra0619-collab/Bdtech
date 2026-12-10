@@ -34,7 +34,6 @@ import StudentProjects from "./pages/student/StudentProjects";
 import AIRecommendationStudent from "./pages/student/AIRecommendationsStudent.jsx";
 import ExaminationResults from "./pages/student/ExaminationResults.jsx";
 import GitHubAnalytics from "./pages/student/GitHubAnalytics.jsx";
-import LeaveRequest from "./pages/student/LeaveRequest.jsx";
 import MyPerformance from "./pages/student/MyPerformance.jsx";
 import Notifications from "./pages/student/Notifications.jsx";
 import OnlineExamination from "./pages/student/OnlineExamination.jsx";
@@ -124,9 +123,6 @@ function getRoute(pathname, locationHash) {
   if (path === "/student/notifications")
     return "studentNotifications";
 
-  if (path === "/student/leave-request")
-    return "leaveRequest";
-
   if (path === "/student/project-submission")
     return "studentProjects";
 
@@ -215,7 +211,7 @@ function AppContent() {
     case "githubAnalytics": return <StudentLayout><GitHubAnalytics /></StudentLayout>;
     case "studentPerformance": return <StudentLayout><MyPerformance /></StudentLayout>;
     case "studentNotifications": return <StudentLayout><Notifications /></StudentLayout>;
-    case "leaveRequest": return <StudentLayout><LeaveRequest /></StudentLayout>;
+
     case "projectReview": return <ProjectReview />;
     case "projectDetails": return <ProjectDetails />;
     case "createproject": return <CreateProject />;
