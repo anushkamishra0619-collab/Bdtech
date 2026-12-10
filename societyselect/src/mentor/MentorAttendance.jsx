@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import {Search,CalendarDays,Clock,Play,Square,CheckCircle2,XCircle,ClipboardCheck,} from "lucide-react";
+import {Search,CalendarDays,Clock,Play,Square,CheckCircle2,XCircle,ClipboardCheck,X} from "lucide-react";
 import MentorSidebar from "../Components/MentorSidebar";
 import LoadingPage from "../Components/LoadingPage.jsx";
 import { apiRequest } from "../utils/api.js";
@@ -15,6 +15,7 @@ function MentorAttendance() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");
   const [history, setHistory] = useState([]);
+  const [selectedHistoryRecord, setSelectedHistoryRecord] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -94,6 +95,26 @@ function MentorAttendance() {
   };
 
   if (loading) return <LoadingPage />;
+
+  const sessionRecords = Array.isArray(selectedHistoryRecord?.records)
+    ? selectedHistoryRecord.records
+    : Array.isArray(selectedHistoryRecord?.students)
+      ? selectedHistoryRecord.students
+      : [];
+
+  const presentStudents = sessionRecords.filter(
+    (item) => String(item.status || "").toUpperCase() === "PRESENT"
+  );
+  const absentStudents = sessionRecords.filter(
+    (item) => String(item.status || "").toUpperCase() === "ABSENT"
+  );
+
+  const getStudentLabel = (item) => {
+    const studentObj = item.student && typeof item.student === "object" ? item.student : item;
+    const name = studentObj.name || studentObj.fullName || item.studentName || "Unknown Student";
+    const rollNo = studentObj.rollNo || studentObj.studentNumber || item.rollNo;
+    return rollNo ? `${name} (${rollNo})` : name;
+  };
 
   return (
     <div className="mentor-attendance-layout">
@@ -301,7 +322,22 @@ function MentorAttendance() {
                   </div>
 
                   <div className="attendance-history-details">
-                    <strong>{record.date}</strong>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedHistoryRecord(record)}
+                      style={{
+                        background: "none",
+                        border: "none",
+                        padding: 0,
+                        font: "inherit",
+                        fontWeight: 700,
+                        color: "inherit",
+                        cursor: "pointer",
+                        textDecoration: "underline",
+                      }}
+                    >
+                      {record.date}
+                    </button>
                     <span>
                       <Clock size={13} />
                       {record.startTime} – {record.endTime}
@@ -332,6 +368,98 @@ function MentorAttendance() {
             </div>
           )}
         </div>
+
+        {selectedHistoryRecord && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Attendance for ${selectedHistoryRecord.date}`}
+            onClick={() => setSelectedHistoryRecord(null)}
+            style={{
+              position: "fixed",
+              inset: 0,
+              backgroundColor: "rgba(0, 0, 0, 0.5)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              zIndex: 1000,
+              padding: "1rem",
+            }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                backgroundColor: "#ffffff",
+                color: "#111827",
+                borderRadius: "12px",
+                padding: "1.5rem",
+                maxWidth: "480px",
+                width: "100%",
+                maxHeight: "80vh",
+                overflowY: "auto",
+                boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.2)",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  marginBottom: "1rem",
+                }}
+              >
+                <h3 style={{ margin: 0 }}>
+                  Session Attendance — {selectedHistoryRecord.date}
+                </h3>
+                <button
+                  type="button"
+                  aria-label="Close popup"
+                  onClick={() => setSelectedHistoryRecord(null)}
+                  style={{
+                    background: "none",
+                    border: "none",
+                    cursor: "pointer",
+                    color: "inherit",
+                    display: "inline-flex",
+                    alignItems: "center",
+                  }}
+                >
+                  <X size={20} />
+                </button>
+              </div>
+
+              <div style={{ marginBottom: "1rem" }}>
+                <strong>Present ({presentStudents.length})</strong>
+                {presentStudents.length ? (
+                  <ul style={{ margin: "0.4rem 0 0", paddingLeft: "1.25rem" }}>
+                    {presentStudents.map((item, idx) => (
+                      <li key={item.id || item.student?._id || idx}>
+                        {getStudentLabel(item)}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p style={{ margin: "0.4rem 0 0" }}>No students marked present.</p>
+                )}
+              </div>
+
+              <div>
+                <strong>Absent ({absentStudents.length})</strong>
+                {absentStudents.length ? (
+                  <ul style={{ margin: "0.4rem 0 0", paddingLeft: "1.25rem" }}>
+                    {absentStudents.map((item, idx) => (
+                      <li key={item.id || item.student?._id || idx}>
+                        {getStudentLabel(item)}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p style={{ margin: "0.4rem 0 0" }}>No students marked absent.</p>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
       </main>
     </div>
   );
