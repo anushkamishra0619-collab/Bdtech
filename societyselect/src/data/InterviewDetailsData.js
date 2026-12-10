@@ -265,12 +265,12 @@ export const getFeedbackLabel = (feedback) =>
 export const getStatusTone = (status) =>
   interviewStatusTones[status] ?? "awaiting";
 
-/** Only HTTPS Google Meet links are valid interview meeting URLs. */
+/** Only HTTPS links with a hostname are valid interview meeting URLs. */
 export const isValidMeetingUrl = (value) => {
   if (typeof value !== "string" || !value.trim()) return false;
   try {
     const parsed = new URL(value.trim());
-    return parsed.protocol === "https:" && parsed.hostname === "meet.google.com";
+    return parsed.protocol === "https:" && Boolean(parsed.hostname);
   } catch {
     return false;
   }

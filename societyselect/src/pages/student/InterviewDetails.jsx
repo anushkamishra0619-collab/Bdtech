@@ -79,16 +79,17 @@ const INTERVIEW_DURATION_MS = 20 * 60 * 1000;
 const JOIN_EARLY_MS = 10 * 60 * 1000;
 
 const deriveDisplayStatus = (interview, stage, scheduledDate, now) => {
-  if (
-    interview?.resultPublished ||
-    ["PROBATION", "SELECTED", "REJECTED"].includes(stage)
-  ) {
+  if (interview?.resultPublished) {
+    return "Completed";
+  }
+  if (scheduledDate && now <= scheduledDate.getTime() + INTERVIEW_DURATION_MS) {
+    return "Scheduled";
+  }
+  if (["PROBATION", "SELECTED", "REJECTED"].includes(stage)) {
     return "Completed";
   }
   if (scheduledDate) {
-    return now <= scheduledDate.getTime() + INTERVIEW_DURATION_MS
-      ? "Scheduled"
-      : "Awaiting Feedback";
+    return "Awaiting Feedback";
   }
   if (
     interview?.interviewConducted ||
@@ -113,9 +114,10 @@ const buildOverviewCards = (interview, stage, status, scheduledDate, now) => {
         ? 1
         : 0,
     completed:
-      interview?.interviewConducted ||
-      interview?.resultPublished ||
-      ["PROBATION", "SELECTED", "REJECTED"].includes(stage)
+      status !== "Scheduled" &&
+      (interview?.interviewConducted ||
+        interview?.resultPublished ||
+        ["PROBATION", "SELECTED", "REJECTED"].includes(stage))
         ? 1
         : 0,
     awaiting: status === "Awaiting Feedback" ? 1 : 0,
@@ -264,15 +266,7 @@ const DetailItem = ({ icon: Icon, label, value }) => (
 const UpcomingInterviewCard = ({ interview, canJoin }) => {
   const { date, meeting } = interview;
   const meetingText =
-    interview.mode === "Offline"
-      ? meeting.url || meeting.placeholder
-      : canJoin
-        ? meeting.url
-        : meeting.url
-          ? isValidMeetingUrl(meeting.url)
-            ? "The link will be available shortly before your interview."
-            : "Ask your mentor to update this to a Google Meet link."
-          : meeting.placeholder;
+    meeting.url || meeting.placeholder;
 
   return (
     <section className="iv-card iv-upcoming-card" aria-labelledby="iv-upcoming-title">
@@ -312,7 +306,18 @@ const UpcomingInterviewCard = ({ interview, canJoin }) => {
         </span>
         <div className="iv-meeting-copy">
           <span>{meeting.label}</span>
-          <strong className={canJoin ? "" : "is-placeholder"}>{meetingText}</strong>
+          {interview.mode !== "Offline" && isValidMeetingUrl(meeting.url) ? (
+            <a
+              className="iv-meeting-url"
+              href={meeting.url}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {meeting.url}
+            </a>
+          ) : (
+            <strong className={meeting.url ? "" : "is-placeholder"}>{meetingText}</strong>
+          )}
         </div>
         <a
           className="iv-join-button"

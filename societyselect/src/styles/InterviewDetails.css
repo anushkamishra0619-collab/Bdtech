@@ -626,11 +626,21 @@
   text-transform: uppercase;
 }
 
-.iv-meeting-copy > strong {
+.iv-meeting-copy > strong,
+.iv-meeting-url {
   color: var(--iv-ink);
   font-size: 10.5px;
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+.iv-meeting-url {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.iv-meeting-url:hover {
+  color: var(--iv-teal);
 }
 
 .iv-meeting-copy > strong.is-placeholder {
