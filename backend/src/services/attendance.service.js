@@ -47,6 +47,7 @@ export const getMentorAttendanceState = async (mentorId) => {
 
       AttendanceSession.find({ status: "CLOSED" })
         .populate("startedBy", "fullName")
+        .populate("entries.student", "fullName rollNo studentNumber")
         .sort({ closedAt: -1 })
         .limit(30)
         .lean(),
@@ -98,18 +99,36 @@ export const getMentorAttendanceState = async (mentorId) => {
 
     students,
 
-    history: closedSessions.map((s) => ({
-      id: String(s._id),
-      society: s.society,
-      date: s.dateLabel,
-      startTime: s.startTime,
-      endTime: s.endTime,
-      conductedBy: s.startedBy?.fullName || "Mentor",
-      total: s.summary?.total ?? s.entries.length,
-      present: s.summary?.present ?? 0,
-      absent: s.summary?.absent ?? 0,
-      percentage: s.summary?.percentage ?? 0,
-    })),
+    history: closedSessions.map((s) => {
+      const entries = s.entries || [];
+      const summary = computeSummary(entries);
+
+      return {
+        id: String(s._id),
+        society: s.society,
+        date: s.dateLabel,
+        startTime: s.startTime,
+        endTime: s.endTime,
+        conductedBy: s.startedBy?.fullName || "Mentor",
+        total: summary.total,
+        present: summary.present,
+        absent: summary.absent,
+        percentage: summary.percentage,
+        records: entries.map((entry, index) => {
+          const student = entry.student;
+          const studentId = student?._id || student;
+
+          return {
+            id: studentId ? String(studentId) : `${s._id}-${index}`,
+            status: entry.status,
+            student:
+              student?.fullName || student?.rollNo || student?.studentNumber
+                ? student
+                : null,
+          };
+        }),
+      };
+    }),
   };
 };
 
