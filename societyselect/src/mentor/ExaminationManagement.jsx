@@ -6,6 +6,7 @@ import {Plus,ExternalLink,CalendarDays,Clock,Users, ClipboardCheck,CheckCircle2,
 import "./ExaminationManagement.css";
 function ExaminationManagement() {
     const [exams, setExams] = useState([]);
+    const [students, setStudents] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
 
@@ -18,7 +19,7 @@ function ExaminationManagement() {
         date: "",
         time: "",
         duration: "60",
-        totalStudents: "",
+        studentIds: [],
         passingMarks: "40",
         totalMarks: "100",
         link: ""
@@ -31,7 +32,7 @@ function ExaminationManagement() {
             date: "",
             time: "",
             duration: "60",
-            totalStudents: "",
+            studentIds: [],
             passingMarks: "40",
             totalMarks: "100",
             link: ""
@@ -40,10 +41,14 @@ function ExaminationManagement() {
 
     useEffect(() => {
         let active = true;
-        apiRequest("/api/exams")
-            .then((data) => {
+        Promise.all([
+            apiRequest("/api/exams"),
+            apiRequest("/api/mentor/students"),
+        ])
+            .then(([examResponse, studentResponse]) => {
                 if (!active) return;
-                setExams((data.data || []).map((exam) => ({
+                setStudents(studentResponse.students || []);
+                setExams((examResponse.data || []).map((exam) => ({
                     id: exam._id,
                     name: exam.name,
                     subject: exam.subject,
@@ -79,10 +84,14 @@ function ExaminationManagement() {
     }, []);
 
     const handleChange = (e) => {
-        setForm({
-            ...form,
-            [e.target.name]: e.target.value
-        });
+        const { name, value } = e.target;
+        const selectedStudentIds = name === "studentIds"
+            ? Array.from(e.target.selectedOptions, (option) => option.value)
+            : null;
+        setForm((current) => ({
+            ...current,
+            [name]: selectedStudentIds ?? value,
+        }));
     };
 
     const addUnstopAssessment = async (e) => {
@@ -102,6 +111,7 @@ function ExaminationManagement() {
                     duration: Number(form.duration),
                     totalMarks: Number(form.totalMarks),
                     passingMarks: Number(form.passingMarks),
+                    studentIds: form.studentIds,
                 },
             });
             const exam = data.data;
@@ -195,6 +205,8 @@ function ExaminationManagement() {
                         </div>
                     ))}
                 </div>
+
+                {error ? <p role="alert">{error}</p> : null}
 
                 <div className="exam-content">
                     <div className="exam-section-heading">
@@ -427,15 +439,26 @@ function ExaminationManagement() {
                                 </div>
 
                                 <div className="form-group">
-                                    <label>Total Students</label>
-                                    <input
-                                        type="number"
-                                        name="totalStudents"
-                                        value={form.totalStudents}
+                                    <label htmlFor="exam-student-ids">Assign to students</label>
+                                    <select
+                                        id="exam-student-ids"
+                                        name="studentIds"
+                                        value={form.studentIds}
                                         onChange={handleChange}
-                                        min="1"
+                                        multiple
                                         required
-                                    />
+                                        size={Math.min(Math.max(students.length, 2), 8)}
+                                        aria-describedby="exam-student-help"
+                                    >
+                                        {students.map((student) => (
+                                            <option key={student._id} value={student._id}>
+                                                {student.fullName} · {student.studentNumber}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <small id="exam-student-help">
+                                        Select one or more students ({form.studentIds.length} selected).
+                                    </small>
                                 </div>
                             </div>
 
@@ -484,7 +507,11 @@ function ExaminationManagement() {
                                     Cancel
                                 </button>
 
-                                <button type="submit" className="save-exam-btn">
+                                <button
+                                    type="submit"
+                                    className="save-exam-btn"
+                                    disabled={form.studentIds.length === 0}
+                                >
                                     <Plus size={16} />
                                     Add Assessment
                                 </button>

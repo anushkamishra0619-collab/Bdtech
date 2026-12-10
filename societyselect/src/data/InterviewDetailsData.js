@@ -33,6 +33,7 @@ export const interviewTopbar = {
 
 /** Statuses supported by the interview module. */
 export const interviewStatuses = [
+  "Not Scheduled",
   "Scheduled",
   "Completed",
   "Rescheduled",
@@ -44,6 +45,7 @@ export const feedbackPendingLabel = "Awaiting Feedback";
 
 /** Visual tone mapping for each supported interview status. */
 export const interviewStatusTones = {
+  "Not Scheduled": "awaiting",
   Scheduled: "scheduled",
   Completed: "completed",
   Rescheduled: "rescheduled",
@@ -212,7 +214,7 @@ export const importantReminders = [
   {
     id: "late-joins",
     icon: "clock",
-    text: "Late joins may shorten your 20-minute slot.",
+    text: "Join on time to avoid missing part of the interview.",
   },
   {
     id: "feedback",
@@ -263,12 +265,12 @@ export const getFeedbackLabel = (feedback) =>
 export const getStatusTone = (status) =>
   interviewStatusTones[status] ?? "awaiting";
 
-/** Only http(s) links with a hostname can be opened as meeting URLs. */
+/** Only HTTPS links with a hostname are valid interview meeting URLs. */
 export const isValidMeetingUrl = (value) => {
   if (typeof value !== "string" || !value.trim()) return false;
   try {
     const parsed = new URL(value.trim());
-    return ["http:", "https:"].includes(parsed.protocol) && Boolean(parsed.hostname);
+    return parsed.protocol === "https:" && Boolean(parsed.hostname);
   } catch {
     return false;
   }

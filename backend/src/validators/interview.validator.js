@@ -1,9 +1,25 @@
 import { z } from "zod";
 
+const isGoogleMeetUrl = (value) => {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.hostname === "meet.google.com";
+  } catch {
+    return false;
+  }
+};
+
 export const scheduleInterviewSchema = z.object({
   scheduledAt: z
     .string()
     .refine((val) => !Number.isNaN(Date.parse(val)), "Invalid interview date/time"),
+  duration: z.coerce
+    .number()
+    .int()
+    .min(5, "Interview duration must be at least 5 minutes")
+    .max(240, "Interview duration cannot exceed 240 minutes")
+    .optional()
+    .default(30),
   mode: z
     .string()
     .trim()
@@ -26,6 +42,16 @@ export const scheduleInterviewSchema = z.object({
     .max(1000, "Instructions cannot exceed 1000 characters")
     .optional()
     .default(""),
+}).superRefine((interview, context) => {
+  if (interview.mode !== "ONLINE") return;
+
+  if (!isGoogleMeetUrl(interview.meetLinkOrVenue)) {
+    context.addIssue({
+      code: "custom",
+      path: ["meetLinkOrVenue"],
+      message: "Enter a valid Google Meet URL for online interviews",
+    });
+  }
 });
 
 export const updateInterviewWorkflowSchema = z.object({
@@ -36,6 +62,12 @@ export const updateInterviewWorkflowSchema = z.object({
     .string()
     .trim()
     .max(3000, "Interview notes cannot exceed 3000 characters")
+    .optional(),
+  meetLinkOrVenue: z
+    .string()
+    .trim()
+    .max(500, "Meeting link is too long")
+    .refine(isGoogleMeetUrl, "Enter a valid Google Meet URL")
     .optional(),
 });
 

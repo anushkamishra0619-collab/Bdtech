@@ -31,7 +31,7 @@ export const createExam = async (req, res, next) => {
             totalMarks,
             passingMarks,
             status = "UPCOMING",
-            studentIds = [],
+            studentIds,
         } = req.body;
 
         if (!name || !subject || !unstopLink || !startDate || !endDate || !duration || totalMarks == null || passingMarks == null) {
@@ -46,6 +46,51 @@ export const createExam = async (req, res, next) => {
             return res.status(400).json({
                 success: false,
                 message: "Passing marks cannot exceed total marks",
+            });
+        }
+
+        if (!Array.isArray(studentIds) || studentIds.length === 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Select at least one student to assign this examination",
+            });
+        }
+
+        const uniqueStudentIds = [...new Set(studentIds)];
+        if (uniqueStudentIds.some((id) => !mongoose.isValidObjectId(id))) {
+            return res.status(400).json({
+                success: false,
+                message: "One or more selected students are invalid",
+            });
+        }
+
+        const mentor = await User.findById(req.user._id)
+            .select("role domain domains")
+            .lean();
+        if (!mentor || mentor.role !== "MENTOR") {
+            return res.status(404).json({
+                success: false,
+                message: "Mentor account not found",
+            });
+        }
+        const mentorDomains = Array.isArray(mentor.domains) && mentor.domains.length
+            ? mentor.domains
+            : [mentor.domain].filter(Boolean);
+        const domainPatterns = mentorDomains.map((domain) =>
+            new RegExp(`^${domain.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i")
+        );
+
+        const students = await User.find({
+            _id: { $in: uniqueStudentIds },
+            role: "STUDENT",
+            domain: { $in: domainPatterns },
+        })
+            .select("_id")
+            .lean();
+        if (students.length !== uniqueStudentIds.length) {
+            return res.status(400).json({
+                success: false,
+                message: "One or more selected students are outside your assigned domains",
             });
         }
 
@@ -69,27 +114,16 @@ export const createExam = async (req, res, next) => {
             createdBy: req.user._id,
         });
 
-        let assignedCount = 0;
-        if (Array.isArray(studentIds) && studentIds.length > 0) {
-            const validIds = studentIds.filter((id) => mongoose.isValidObjectId(id));
-            const students = await User.find({ _id: { $in: validIds }, role: "STUDENT" })
-                .select("_id")
-                .lean();
-
-            if (students.length > 0) {
-                const docs = students.map((s) => ({
-                    examId: exam._id,
-                    studentId: s._id,
-                }));
-                await ExamAssignment.insertMany(docs, { ordered: false }).catch(() => { });
-                assignedCount = students.length;
-            }
-        }
+        const docs = students.map((student) => ({
+            examId: exam._id,
+            studentId: student._id,
+        }));
+        await ExamAssignment.insertMany(docs);
 
         return res.status(201).json({
             success: true,
             data: exam,
-            assignedCount,
+            assignedCount: students.length,
         });
     } catch (err) {
         return next(err);

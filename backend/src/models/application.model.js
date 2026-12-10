@@ -13,6 +13,7 @@ const evaluationScoresSubSchema = new mongoose.Schema(
 const interviewSubSchema = new mongoose.Schema(
   {
     scheduledAt: { type: Date, default: null },
+    duration: { type: Number, min: 5, max: 240, default: 30 },
     mode: { type: String, enum: ["ONLINE", "OFFLINE"], default: "ONLINE" },
     meetLinkOrVenue: { type: String, trim: true, default: "" },
     panelistName: { type: String, trim: true, default: "" },

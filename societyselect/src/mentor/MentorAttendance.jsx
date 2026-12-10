@@ -33,8 +33,10 @@ function MentorAttendance() {
       setSession(data.session || { isOpen: false, date: "", startTime: "" });
       setHistory(data.history || []);
       setError("");
+      return data;
     } catch (requestError) {
       setError(requestError.message);
+      return null;
     } finally {
       setLoading(false);
     }
@@ -100,7 +102,21 @@ function MentorAttendance() {
     ? selectedHistoryRecord.records
     : Array.isArray(selectedHistoryRecord?.students)
       ? selectedHistoryRecord.students
-      : [];
+      : Array.isArray(selectedHistoryRecord?.entries)
+        ? selectedHistoryRecord.entries
+        : [];
+  const hasAttendanceCounts =
+    Number(selectedHistoryRecord?.present || 0) > 0 ||
+    Number(selectedHistoryRecord?.absent || 0) > 0;
+
+  const openHistoryRecord = async (record) => {
+    setSelectedHistoryRecord(record);
+    const data = await loadState();
+    const latestRecord = data?.history?.find(
+      (item) => String(item.id) === String(record.id)
+    );
+    if (latestRecord) setSelectedHistoryRecord(latestRecord);
+  };
 
   const presentStudents = sessionRecords.filter(
     (item) => String(item.status || "").toUpperCase() === "PRESENT"
@@ -324,7 +340,7 @@ function MentorAttendance() {
                   <div className="attendance-history-details">
                     <button
                       type="button"
-                      onClick={() => setSelectedHistoryRecord(record)}
+                      onClick={() => openHistoryRecord(record)}
                       style={{
                         background: "none",
                         border: "none",
@@ -429,6 +445,11 @@ function MentorAttendance() {
               </div>
 
               <div style={{ marginBottom: "1rem" }}>
+                {!sessionRecords.length && hasAttendanceCounts ? (
+                  <p role="alert">
+                    Student attendance details are missing from the server response. Refresh and try again after the backend update completes.
+                  </p>
+                ) : null}
                 <strong>Present ({presentStudents.length})</strong>
                 {presentStudents.length ? (
                   <ul style={{ margin: "0.4rem 0 0", paddingLeft: "1.25rem" }}>

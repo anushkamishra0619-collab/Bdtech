@@ -160,7 +160,10 @@ export const getAssignedStudents = async (mentorId, filters = {}) => {
 
   const query = {
     role: "STUDENT",
-    domain: mentor.domain,
+    domain: new RegExp(
+      `^${mentor.domain.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
+      "i"
+    ),
     isActive: true,
   };
 
