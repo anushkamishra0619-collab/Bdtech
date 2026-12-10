@@ -995,8 +995,12 @@ const OnlineExamination = () => {
 
   useEffect(() => {
     let active = true;
+    let requestPending = false;
 
     const load = async () => {
+      if (requestPending) return;
+      requestPending = true;
+
       try {
         // GET /api/student/exams -> { data: [{ assignmentId, participationStatus, exam }] }
         const listResponse = await apiRequest("/api/student/exams");
@@ -1021,17 +1025,30 @@ const OnlineExamination = () => {
           }),
         );
 
-        if (active) setLiveExams(mapped.sort(sortByDeadline));
+        if (active) {
+          setLiveExams(mapped.sort(sortByDeadline));
+          setExamError("");
+        }
       } catch (error) {
         if (active) setExamError(error.message);
       } finally {
+        requestPending = false;
         if (active) setExamLoading(false);
       }
     };
 
+    const refreshWhenVisible = () => {
+      if (!document.hidden) load();
+    };
+
     load();
+    window.addEventListener("focus", refreshWhenVisible);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+
     return () => {
       active = false;
+      window.removeEventListener("focus", refreshWhenVisible);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
     };
   }, []);
 
