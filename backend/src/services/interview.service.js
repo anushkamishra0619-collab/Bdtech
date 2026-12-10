@@ -1,4 +1,3 @@
-import crypto from "node:crypto";
 import Application from "../models/application.model.js";
 import User from "../models/user.model.js";
 import Task from "../models/task.model.js";
@@ -7,15 +6,6 @@ const createServiceError = (message, statusCode = 400) => {
   const error = new Error(message);
   error.statusCode = statusCode;
   return error;
-};
-
-const generateJitsiLink = (candidateName = "Candidate") => {
-  const roomId = crypto.randomUUID();
-  const slug = candidateName
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)/g, "");
-  return `https://meet.jit.si/SocietySelect-${slug || "candidate"}-${roomId}`;
 };
 
 const deriveInterviewStatus = (application) => {
@@ -191,7 +181,7 @@ export const scheduleCandidateInterview = async (
 
   const meetingLink =
     payload.mode === "ONLINE"
-      ? payload.meetLinkOrVenue || generateJitsiLink(application.student?.fullName)
+      ? payload.meetLinkOrVenue
       : payload.meetLinkOrVenue || "Offline Campus Venue";
 
   application.stage = "INTERVIEW_SCHEDULED";
@@ -237,6 +227,21 @@ export const updateInterviewWorkflow = async (applicationId, payload) => {
       "Schedule the interview before updating workflow steps",
       400
     );
+  }
+
+  if (payload.meetLinkOrVenue !== undefined) {
+    if (application.interview.mode !== "ONLINE") {
+      throw createServiceError("Only online interviews can use a Google Meet link", 400);
+    }
+    if (
+      application.interview.participantsJoined ||
+      application.interview.interviewConducted ||
+      application.interview.resultPublished
+    ) {
+      throw createServiceError("The meeting link cannot be changed after the interview has started", 400);
+    }
+    application.interview.meetLinkOrVenue = payload.meetLinkOrVenue;
+    application.interview.notificationsSent = false;
   }
 
   if (payload.notificationsSent !== undefined) {

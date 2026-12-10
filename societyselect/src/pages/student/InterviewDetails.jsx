@@ -261,7 +261,7 @@ const DetailItem = ({ icon: Icon, label, value }) => (
   </div>
 );
 
-const UpcomingInterviewCard = ({ interview, canJoin, onJoin }) => {
+const UpcomingInterviewCard = ({ interview, canJoin }) => {
   const { date, meeting } = interview;
   const meetingText =
     interview.mode === "Offline"
@@ -269,7 +269,9 @@ const UpcomingInterviewCard = ({ interview, canJoin, onJoin }) => {
       : canJoin
         ? meeting.url
         : meeting.url
-          ? "The link will be available shortly before your interview."
+          ? isValidMeetingUrl(meeting.url)
+            ? "The link will be available shortly before your interview."
+            : "Ask your mentor to update this to a Google Meet link."
           : meeting.placeholder;
 
   return (
@@ -312,17 +314,18 @@ const UpcomingInterviewCard = ({ interview, canJoin, onJoin }) => {
           <span>{meeting.label}</span>
           <strong className={canJoin ? "" : "is-placeholder"}>{meetingText}</strong>
         </div>
-        <button
+        <a
           className="iv-join-button"
-          type="button"
-          disabled={!canJoin}
           aria-disabled={!canJoin}
+          tabIndex={canJoin ? 0 : -1}
+          href={canJoin ? meeting.url : undefined}
+          target="_blank"
+          rel="noopener noreferrer"
           title={canJoin ? "Join interview" : meeting.placeholder}
-          onClick={onJoin}
         >
           <Video size={14} strokeWidth={2} aria-hidden="true" />
           Join Interview
-        </button>
+        </a>
       </div>
     </section>
   );
@@ -681,11 +684,6 @@ const InterviewDetails = () => {
     }),
   };
 
-  const handleJoin = () => {
-    if (!canJoin) return;
-    window.open(liveUpcomingInterview.meeting.url, "_blank", "noopener,noreferrer");
-  };
-
   return (
     <main className="interview-details-page">
       {interviewError ? (
@@ -736,7 +734,6 @@ const InterviewDetails = () => {
             <UpcomingInterviewCard
               interview={liveUpcomingInterview}
               canJoin={canJoin}
-              onJoin={handleJoin}
             />
             <SelectionTimeline journey={journeyData} />
             <InstructionsCard instructions={liveInstructions} />

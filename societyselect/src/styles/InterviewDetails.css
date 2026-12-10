@@ -655,13 +655,14 @@
   font-weight: 700;
   cursor: pointer;
   transition: background-color 0.25s ease;
+  text-decoration: none;
 }
 
-.iv-join-button:hover:not(:disabled) {
+.iv-join-button:hover:not([aria-disabled="true"]) {
   background: #81b2c4;
 }
 
-.iv-join-button:disabled {
+.iv-join-button[aria-disabled="true"] {
   background: #e8eef1;
   color: #7d8b91;
   cursor: not-allowed;

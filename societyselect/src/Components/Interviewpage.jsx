@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef, useCallback } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import {
   FiSearch,
   FiPlus,
@@ -8,11 +8,6 @@ import {
   FiClock,
   FiX,
   FiSave,
-  FiCamera,
-  FiVideoOff,
-  FiMic,
-  FiMicOff,
-  FiPhoneOff,
 } from "react-icons/fi";
 import MotivationBanner from "./ui/MotivationBanner.jsx";
 import MentorSidebar from "./MentorSidebar";
@@ -47,6 +42,15 @@ const decisionLabels = {
 const decisionValues = Object.fromEntries(
   Object.entries(decisionLabels).map(([value, label]) => [label, value])
 );
+
+const isGoogleMeetLink = (value) => {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.hostname === "meet.google.com";
+  } catch {
+    return false;
+  }
+};
 
 const mapCandidate = (candidate) => {
   const interview = candidate.interview || {};
@@ -118,18 +122,13 @@ const Interviewpage = () => {
     time: "",
     mode: "Online",
     interviewer: "",
+    meetingLink: "",
   });
+  const [meetingLinkDraft, setMeetingLinkDraft] = useState("");
   const [interviewNotes, setInterviewNotes] = useState("");
   const [workflowNotice, setWorkflowNotice] = useState("");
 
-  const [cameraStream, setCameraStream] = useState(null);
-  const [cameraLoading, setCameraLoading] = useState(false);
-  const [cameraError, setCameraError] = useState("");
-  const [isMuted, setIsMuted] = useState(false);
-  const [isCameraOn, setIsCameraOn] = useState(true);
   const [callCandidateId, setCallCandidateId] = useState("");
-  const localVideoRef = useRef(null);
-  const cameraRequestRef = useRef(0);
 
   const loadCandidates = useCallback(async () => {
     setLoading(true);
@@ -163,88 +162,6 @@ const Interviewpage = () => {
       active = false;
     };
   }, []);
-
-  useEffect(() => () => {
-    cameraRequestRef.current += 1;
-  }, []);
-
-  useEffect(() => {
-    if (!cameraStream) return undefined;
-    if (localVideoRef.current) localVideoRef.current.srcObject = cameraStream;
-
-    return () => {
-      cameraStream.getTracks().forEach((track) => track.stop());
-    };
-  }, [cameraStream]);
-
-  const startCall = async () => {
-    if (!callCandidateId) {
-      setCameraError("Select a candidate before starting the interview call.");
-      return;
-    }
-
-    const requestId = cameraRequestRef.current + 1;
-    cameraRequestRef.current = requestId;
-    setCameraLoading(true);
-    setCameraError("");
-
-    try {
-      if (!navigator.mediaDevices?.getUserMedia) {
-        throw new Error("Camera and microphone access is not available in this browser.");
-      }
-
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-      if (requestId !== cameraRequestRef.current) {
-        stream.getTracks().forEach((track) => track.stop());
-        return;
-      }
-
-      setCameraStream(stream);
-      setIsMuted(false);
-      setIsCameraOn(true);
-    } catch (error) {
-      if (requestId === cameraRequestRef.current) {
-        setCameraError(
-          error instanceof Error
-            ? error.message
-            : "Unable to access the camera and microphone."
-        );
-      }
-    } finally {
-      if (requestId === cameraRequestRef.current) setCameraLoading(false);
-    }
-  };
-
-  const stopCall = () => {
-    cameraRequestRef.current += 1;
-    cameraStream?.getTracks().forEach((track) => track.stop());
-    setCameraStream(null);
-    setCameraError("");
-    setIsMuted(false);
-    setIsCameraOn(true);
-  };
-
-  const toggleMicrophone = () => {
-    const audioTrack = cameraStream?.getAudioTracks()[0];
-    if (!audioTrack) {
-      setCameraError("The microphone track is unavailable. End the preview and try again.");
-      return;
-    }
-
-    audioTrack.enabled = isMuted;
-    setIsMuted(!isMuted);
-  };
-
-  const toggleCamera = () => {
-    const videoTrack = cameraStream?.getVideoTracks()[0];
-    if (!videoTrack) {
-      setCameraError("The camera track is unavailable. End the preview and try again.");
-      return;
-    }
-
-    videoTrack.enabled = !isCameraOn;
-    setIsCameraOn(!isCameraOn);
-  };
 
   const stats = useMemo(
     () => ({
@@ -283,10 +200,18 @@ const Interviewpage = () => {
     setDecision(c.evaluation?.decision || "");
     setInterviewNotes(c.interviewNotes || c.evaluation?.feedback || "");
     setCallCandidateId(String(c.id));
+    setMeetingLinkDraft(c.meetingLink || "");
   };
 
   const openSchedule = (id = "") => {
-    setSchedule({ id: String(id), date: "", time: "", mode: "Online", interviewer: "" });
+    setSchedule({
+      id: String(id),
+      date: "",
+      time: "",
+      mode: "Online",
+      interviewer: "",
+      meetingLink: "",
+    });
     setShowModal(true);
   };
 
@@ -407,13 +332,14 @@ const Interviewpage = () => {
           scheduledAt: new Date(`${schedule.date}T${schedule.time}`).toISOString(),
           mode: schedule.mode.toUpperCase(),
           panelistName: schedule.interviewer.trim(),
-          meetLinkOrVenue: "",
+          meetLinkOrVenue: schedule.meetingLink.trim(),
           instructions: "",
         },
       });
       await loadCandidates();
       setCallCandidateId(schedule.id);
       setSelectedId(schedule.id);
+      setMeetingLinkDraft(schedule.meetingLink.trim());
       setShowModal(false);
       setWorkflowNotice("Interview scheduled. Share the details with the student and mentor.");
     } catch (error) {
@@ -429,6 +355,7 @@ const Interviewpage = () => {
 
   const workflowCandidate =
     candidates.find((candidate) => String(candidate.id) === callCandidateId) || selected;
+  const hasGoogleMeetLink = isGoogleMeetLink(workflowCandidate?.meetingLink);
 
   if (loading) return <LoadingPage />;
 
@@ -545,7 +472,6 @@ const Interviewpage = () => {
                   setSelectedId(null);
                 }
               }}
-              disabled={Boolean(cameraStream)}
             >
               <option value="">Select a candidate</option>
               {candidates.map((candidate) => (
@@ -562,20 +488,20 @@ const Interviewpage = () => {
                 <h2 id="im-call-title">Interview call</h2>
                 <p>Candidate interview room</p>
               </div>
-              <span className={`im-call-status ${cameraStream ? "preview" : ""}`}>
+              <span className={`im-call-status ${hasGoogleMeetLink ? "preview" : ""}`}>
                 <span aria-hidden="true" />
-                {cameraStream ? "Local preview" : "Ready to join"}
+                {hasGoogleMeetLink ? "Google Meet ready" : "Link required"}
               </span>
             </header>
 
-            {workflowCandidate?.meetingLink && (
+            {hasGoogleMeetLink && (
               <a
                 className="im-meeting-link"
                 href={workflowCandidate.meetingLink}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
               >
-                Join Socia AI interview
+                Open Google Meet
               </a>
             )}
 
@@ -601,84 +527,42 @@ const Interviewpage = () => {
                 </button>
               </div>
             )}
+            {workflowCandidate?.mode === "Online" &&
+              !workflowCandidate.participantsJoined &&
+            !workflowCandidate.interviewConducted &&
+            !workflowCandidate.resultPublished && (
+                <form
+                  className="im-call-actions im-link-form"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    updateWorkflow(
+                      workflowCandidate,
+                      { meetLinkOrVenue: meetingLinkDraft.trim() },
+                      "Google Meet link updated. Send the updated interview details to the student."
+                    );
+                  }}
+                >
+                  <label htmlFor="im-google-meet-link">Google Meet link</label>
+                  <input
+                    id="im-google-meet-link"
+                    type="url"
+                    required
+                    value={meetingLinkDraft}
+                    onChange={(event) => setMeetingLinkDraft(event.target.value)}
+                    placeholder="https://meet.google.com/..."
+                  />
+                  <button type="submit" disabled={savingAction}>
+                    Save Google Meet link
+                  </button>
+                </form>
+              )}
             {workflowNotice && <p className="im-call-feedback" role="status">{workflowNotice}</p>}
 
-            <div className="im-call-tiles">
-              <div className="im-call-tile">
-                {cameraStream ? (
-                  <>
-                    <video
-                      ref={localVideoRef}
-                      className="im-call-video"
-                      autoPlay
-                      muted
-                      playsInline
-                      aria-label="Your camera preview"
-                    />
-                    {!isCameraOn && (
-                      <div className="im-call-camera-off">
-                        <FiVideoOff />
-                        <span>Camera off</span>
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <div className="im-call-placeholder">
-                    <FiCamera />
-                    <span>Your video</span>
-                  </div>
-                )}
-                <span className="im-call-name">You</span>
-                {isMuted && cameraStream && <FiMicOff className="im-call-mute-indicator" aria-label="Microphone muted" />}
-              </div>
-
-              <div className="im-call-tile im-call-remote">
-                <div className="im-call-placeholder">
-                  <FiUsers />
-                  {callCandidateId && <span>Waiting for candidate</span>}
-                </div>
-                <span className="im-call-name">
-                  {candidates.find((candidate) => String(candidate.id) === callCandidateId)?.name
-                    || "Candidate"}
-                </span>
-              </div>
-            </div>
-
-            {cameraError && <p className="im-camera-error" role="alert">{cameraError}</p>}
-
-            <div className="im-call-controls">
-              {cameraStream ? (
-                <>
-                  <button type="button" onClick={toggleMicrophone} aria-pressed={isMuted}>
-                    {isMuted ? <FiMicOff /> : <FiMic />}
-                    {isMuted ? "Unmute" : "Mute"}
-                  </button>
-                  <button type="button" onClick={toggleCamera} aria-pressed={!isCameraOn}>
-                    {isCameraOn ? <FiCamera /> : <FiVideoOff />}
-                    {isCameraOn ? "Camera off" : "Camera on"}
-                  </button>
-                  <button type="button" className="im-call-end" onClick={stopCall}>
-                    <FiPhoneOff />
-                    End
-                  </button>
-                </>
-              ) : (
-                <button
-                  type="button"
-                  className="im-call-start"
-                  onClick={startCall}
-                  disabled={cameraLoading || !callCandidateId}
-                >
-                  <FiCamera />
-                  {cameraLoading ? "Requesting access..." : "Start video call"}
-                </button>
-              )}
-            </div>
-
-            {!cameraStream && (
-              <p className="im-call-hint">Allow camera and microphone access when your browser asks.</p>
+            {!workflowCandidate?.meetingLink && (
+              <p className="im-call-hint">
+                Schedule this interview with a Google Meet link before joining.
+              </p>
             )}
-            <p className="im-call-hint">The Jitsi room hosts the live call. This panel is only a local camera preview.</p>
           </section>
 
           {selected && (
@@ -830,6 +714,16 @@ const Interviewpage = () => {
 
             <div className="im-field">
               <input
+                type={schedule.mode === "Online" ? "url" : "text"}
+                required={schedule.mode === "Online"}
+                placeholder={schedule.mode === "Online" ? "Google Meet link (https://meet.google.com/...)" : "Interview venue"}
+                value={schedule.meetingLink}
+                onChange={(e) => setSchedule({ ...schedule, meetingLink: e.target.value })}
+              />
+            </div>
+
+            <div className="im-field">
+              <input
                 type="time"
                 required
                 value={schedule.time}
@@ -842,8 +736,8 @@ const Interviewpage = () => {
                 value={schedule.mode}
                 onChange={(e) => setSchedule({ ...schedule, mode: e.target.value })}
               >
-                <option>Online</option>
-                <option>Offline</option>
+                <option value="Online">Online</option>
+                <option value="Offline">Offline</option>
               </select>
             </div>
 
