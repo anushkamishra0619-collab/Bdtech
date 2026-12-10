@@ -204,18 +204,7 @@ const StudentSidebar = () => {
           <CalendarCheck size={18} strokeWidth={1.7} aria-hidden="true" />
           <span>My Attendance</span>
         </NavLink>
-        <NavLink
-          className={({ isActive }) =>
-            `student-sidebar-link${isActive ? " active" : ""}`
-          }
-          end
-          aria-label="Attendance Calendar"
-          title={isCollapsed ? "Attendance Calendar" : undefined}
-          to="/student/attendance-calendar"
-        >
-          <CalendarDays size={18} strokeWidth={1.7} aria-hidden="true" />
-          <span>Attendance Calendar</span>
-        </NavLink>
+        
       </div>
     </nav>
       <button
